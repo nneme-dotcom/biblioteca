@@ -3,6 +3,7 @@ package com.uoc.biblioteca.api;
 import com.uoc.biblioteca.api.dto.UsuarioDto;
 import com.uoc.biblioteca.repository.UsuarioRepository;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,8 +32,8 @@ public class UsuarioApiController {
     @Transactional(readOnly = true)
     @Operation(summary = "Lista todos los usuarios con sus roles (sin contraseñas)")
     @ApiResponse(responseCode = "200", description = "Listado de usuarios")
-    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
-    @ApiResponse(responseCode = "403", description = "El token no es de administración (ROLE_ADMIN)")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido", content = @Content)
+    @ApiResponse(responseCode = "403", description = "El token no es de administración (ROLE_ADMIN)", content = @Content)
     public List<UsuarioDto> usuarios() {
         return usuarioRepository.findAll(Sort.by("nombre")).stream()
                 .map(UsuarioDto::de)

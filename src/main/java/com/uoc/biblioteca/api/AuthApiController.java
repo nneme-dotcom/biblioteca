@@ -7,6 +7,7 @@ import com.uoc.biblioteca.repository.UsuarioRepository;
 import com.uoc.biblioteca.security.TokenService;
 import com.uoc.biblioteca.security.UsuarioDetailsService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -52,7 +53,7 @@ public class AuthApiController {
                     + "lucia.fernandez@example.com / usuario123 (USER). "
                     + "Copiá el token en el botón Authorize para probar las rutas protegidas.")
     @ApiResponse(responseCode = "200", description = "Credenciales correctas: devuelve el token")
-    @ApiResponse(responseCode = "401", description = "Email o contraseña incorrectos, o cuenta desactivada")
+    @ApiResponse(responseCode = "401", description = "Email o contraseña incorrectos, o cuenta desactivada", content = @Content)
     public TokenResponse login(@RequestBody LoginRequest login) {
         if (login == null || login.email() == null || login.password() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Faltan email o password");
@@ -74,7 +75,7 @@ public class AuthApiController {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Devuelve los datos del dueño del token (cualquier rol)")
     @ApiResponse(responseCode = "200", description = "Token válido")
-    @ApiResponse(responseCode = "401", description = "Sin token, caducado o con firma incorrecta")
+    @ApiResponse(responseCode = "401", description = "Sin token, caducado o con firma incorrecta", content = @Content)
     public UsuarioDto yo(Authentication auth) {
         return usuarioRepository.findByEmail(auth.getName())
                 .map(UsuarioDto::de)

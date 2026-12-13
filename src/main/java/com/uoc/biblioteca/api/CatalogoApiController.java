@@ -5,6 +5,7 @@ import com.uoc.biblioteca.api.dto.LibroDto;
 import com.uoc.biblioteca.repository.AutorRepository;
 import com.uoc.biblioteca.repository.LibroRepository;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -52,7 +53,7 @@ public class CatalogoApiController {
     @Transactional(readOnly = true)
     @Operation(summary = "Devuelve un libro por su id")
     @ApiResponse(responseCode = "200", description = "El libro existe")
-    @ApiResponse(responseCode = "404", description = "No hay ningún libro con ese id")
+    @ApiResponse(responseCode = "404", description = "No hay ningún libro con ese id", content = @Content)
     public LibroDto libro(@PathVariable Long id) {
         return libroRepository.findById(id)
                 .map(LibroDto::de)

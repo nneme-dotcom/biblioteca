@@ -9,6 +9,7 @@ import com.uoc.biblioteca.repository.LibroRepository;
 import com.uoc.biblioteca.repository.PrestamoRepository;
 import com.uoc.biblioteca.repository.UsuarioRepository;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -58,8 +59,8 @@ public class PrestamoApiController {
     @Transactional(readOnly = true)
     @Operation(summary = "Lista mis préstamos, del más nuevo al más viejo")
     @ApiResponse(responseCode = "200", description = "Préstamos del dueño del token")
-    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
-    @ApiResponse(responseCode = "403", description = "El token no es de un socio (ROLE_USER)")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido", content = @Content)
+    @ApiResponse(responseCode = "403", description = "El token no es de un socio (ROLE_USER)", content = @Content)
     public List<PrestamoDto> misPrestamos(Authentication auth) {
         return prestamoRepository.findByUsuarioOrderByFechaPrestamoDesc(actual(auth)).stream()
                 .map(PrestamoDto::de)
@@ -71,11 +72,11 @@ public class PrestamoApiController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Pido un libro prestado", description = "Cuerpo: {\"libroId\": 4}. Hay 14 días para devolverlo.")
     @ApiResponse(responseCode = "201", description = "Préstamo creado")
-    @ApiResponse(responseCode = "400", description = "Falta libroId")
-    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
-    @ApiResponse(responseCode = "403", description = "El token no es de un socio (ROLE_USER)")
-    @ApiResponse(responseCode = "404", description = "No existe el libro")
-    @ApiResponse(responseCode = "409", description = "El libro ya está prestado")
+    @ApiResponse(responseCode = "400", description = "Falta libroId", content = @Content)
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido", content = @Content)
+    @ApiResponse(responseCode = "403", description = "El token no es de un socio (ROLE_USER)", content = @Content)
+    @ApiResponse(responseCode = "404", description = "No existe el libro", content = @Content)
+    @ApiResponse(responseCode = "409", description = "El libro ya está prestado", content = @Content)
     public PrestamoDto pedir(@RequestBody NuevoPrestamoRequest pedido, Authentication auth) {
         if (pedido == null || pedido.libroId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta libroId");
