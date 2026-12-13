@@ -4,6 +4,7 @@ import com.uoc.biblioteca.model.Autor;
 import com.uoc.biblioteca.model.Libro;
 import com.uoc.biblioteca.repository.AutorRepository;
 import com.uoc.biblioteca.repository.LibroRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +33,7 @@ public class LibroController {
     // Muestra la lista con todos los libros.
     @GetMapping
     public String listar(Model model) {
-        model.addAttribute("libros", libroRepository.findAll());
+        model.addAttribute("libros", libroRepository.findAll(Sort.by("titulo")));
         model.addAttribute("favoritosIds", Set.of());
         return "libros/lista";
     }
@@ -41,7 +42,7 @@ public class LibroController {
     @GetMapping("/nuevo")
     public String nuevo(Model model) {
         model.addAttribute("libro", new Libro());
-        model.addAttribute("autores", autorRepository.findAll());
+        model.addAttribute("autores", autorRepository.findAll(Sort.by("nombre")));
         model.addAttribute("autorIdsSeleccionados", List.of());
         return "libros/formulario";
     }
@@ -51,7 +52,7 @@ public class LibroController {
     public String editar(@PathVariable Long id, Model model) {
         Libro libro = libroRepository.findById(id).orElseThrow();
         model.addAttribute("libro", libro);
-        model.addAttribute("autores", autorRepository.findAll());
+        model.addAttribute("autores", autorRepository.findAll(Sort.by("nombre")));
         // Marcamos en la lista los autores que ya tiene el libro.
         model.addAttribute("autorIdsSeleccionados",
                 libro.getAutores().stream().map(Autor::getId).collect(Collectors.toList()));

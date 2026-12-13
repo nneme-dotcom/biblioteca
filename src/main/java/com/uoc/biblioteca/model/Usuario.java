@@ -82,9 +82,4 @@ public class Usuario {
 
     public Set<Prestamo> getPrestamos() { return prestamos; }
     public void setPrestamos(Set<Prestamo> prestamos) { this.prestamos = prestamos; }
-
-    // Atajo para las vistas: ¿tiene este rol?
-    public boolean tieneRol(String nombreRol) {
-        return roles.stream().anyMatch(r -> r.getNombre().equals(nombreRol));
-    }
 }

@@ -3,12 +3,12 @@ package com.uoc.biblioteca.controller;
 import com.uoc.biblioteca.model.Libro;
 import com.uoc.biblioteca.repository.LibroRepository;
 import com.uoc.biblioteca.repository.UsuarioRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import java.security.Principal;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -27,7 +27,7 @@ public class CatalogoController {
 
     @GetMapping("/libros")
     public String catalogo(Model model, Principal principal) {
-        model.addAttribute("libros", libroRepository.findAll());
+        model.addAttribute("libros", libroRepository.findAll(Sort.by("titulo")));
         // Para pintar la estrella en los favoritos del socio.
         Set<Long> favoritosIds = usuarioRepository.findByEmail(principal.getName())
                 .map(u -> u.getFavoritos().stream().map(Libro::getId).collect(Collectors.toSet()))

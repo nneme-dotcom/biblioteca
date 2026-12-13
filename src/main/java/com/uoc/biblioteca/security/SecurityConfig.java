@@ -17,8 +17,8 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
             .authorizeHttpRequests(auth -> auth
-                // Abierto a todo el mundo: portada, login, registro y estilos.
-                .requestMatchers("/", "/login", "/registro", "/css/**", "/error").permitAll()
+                // Abierto a todo el mundo: portada, login, registro, estilos y las páginas de error.
+                .requestMatchers("/", "/login", "/registro", "/css/**", "/error", "/403").permitAll()
                 // Producto 4: la documentación de la API (Swagger UI) también es pública.
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 // Solo administración: todo lo que crea, cambia o borra datos.

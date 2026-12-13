@@ -4,8 +4,8 @@ import com.uoc.biblioteca.model.Libro;
 import com.uoc.biblioteca.model.Prestamo;
 import com.uoc.biblioteca.model.Usuario;
 import com.uoc.biblioteca.repository.LibroRepository;
-import com.uoc.biblioteca.repository.PrestamoRepository;
 import com.uoc.biblioteca.repository.UsuarioRepository;
+import com.uoc.biblioteca.service.PrestamoService;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -13,28 +13,25 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
-import java.time.LocalDate;
 
 // La zona del socio (/user/...). Solo entra ROLE_USER y siempre trabaja con SUS datos.
 @Controller
 @RequestMapping("/user")
 public class UserController {
 
-    // Cuántos días tiene el socio para devolver un libro.
-    private static final int DIAS_PRESTAMO = 14;
-
     private final UsuarioRepository usuarioRepository;
     private final LibroRepository libroRepository;
-    private final PrestamoRepository prestamoRepository;
+    private final PrestamoService prestamoService;
 
     public UserController(UsuarioRepository usuarioRepository, LibroRepository libroRepository,
-                          PrestamoRepository prestamoRepository) {
+                          PrestamoService prestamoService) {
         this.usuarioRepository = usuarioRepository;
         this.libroRepository = libroRepository;
-        this.prestamoRepository = prestamoRepository;
+        this.prestamoService = prestamoService;
     }
 
     // El usuario que inició sesión, a partir del email guardado en la sesión.
@@ -44,30 +41,23 @@ public class UserController {
 
     @GetMapping("/prestamos")
     public String misPrestamos(Model model, Principal principal) {
-        model.addAttribute("prestamos", prestamoRepository.findByUsuarioOrderByFechaPrestamoDesc(actual(principal)));
+        model.addAttribute("prestamos", prestamoService.prestamosDe(principal.getName()));
         return "user/prestamos";
     }
 
-    // Pide un libro prestado desde el catálogo.
+    // Pide un libro prestado desde el catálogo. Las reglas están en PrestamoService (las comparte con la API).
     @PostMapping("/prestamos/solicitar/{libroId}")
-    @Transactional
     public String solicitar(@PathVariable Long libroId, Principal principal, RedirectAttributes redirect) {
-        Libro libro = libroRepository.findById(libroId).orElseThrow();
-        if (!libro.isDisponible()) {
-            redirect.addFlashAttribute("error", "\"" + libro.getTitulo() + "\" no está disponible ahora.");
+        try {
+            Prestamo p = prestamoService.pedir(principal.getName(), libroId);
+            redirect.addFlashAttribute("mensaje", "Listo: te llevás \"" + p.getLibro().getTitulo()
+                    + "\". Devolvelo antes del " + p.getFechaDevolucionPrevista() + ".");
+            return "redirect:/user/prestamos";
+        } catch (ResponseStatusException e) {
+            // No existe o ya está prestado: volvemos al catálogo con el motivo.
+            redirect.addFlashAttribute("error", e.getReason() + ".");
             return "redirect:/libros";
         }
-        Prestamo p = new Prestamo();
-        p.setLibro(libro);
-        p.setUsuario(actual(principal));
-        p.setFechaPrestamo(LocalDate.now());
-        p.setFechaDevolucionPrevista(LocalDate.now().plusDays(DIAS_PRESTAMO));
-        p.setDevuelto(false);
-        prestamoRepository.save(p);
-        libro.setDisponible(false);
-        redirect.addFlashAttribute("mensaje", "Listo: te llevás \"" + libro.getTitulo() + "\". Devolvelo antes del "
-                + p.getFechaDevolucionPrevista() + ".");
-        return "redirect:/user/prestamos";
     }
 
     @GetMapping("/favoritos")
