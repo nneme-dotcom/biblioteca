@@ -1,2 +1,5 @@
+# Los ficheros de texto se guardan en el repo con saltos de línea LF y cada sistema
+# los adapta al hacer checkout. Así Windows no marca ficheros como cambiados solo por el CRLF.
+* text=auto
 /mvnw text eol=lf
 *.cmd text eol=crlf
