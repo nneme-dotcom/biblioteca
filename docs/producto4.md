@@ -19,6 +19,9 @@
 
 Cuentas: `admin@biblioteca.com` / `admin123` (ADMIN) y `lucia.fernandez@example.com` / `usuario123` (USER).
 
+## Tests automáticos
+`.\mvnw test` ejecuta `ApiRestTests` (11 pruebas con MockMvc: catálogo público, 404, login correcto e incorrecto, token alterado, 401 sin token, 403 con el rol equivocado, préstamo 201 y 409, Swagger con ≥5 rutas) y `contextLoads`. Usan una base H2 en memoria (perfil `test`, `src/test/resources/application-test.properties`), así que no hace falta MariaDB ni Docker.
+
 ## Cómo funciona el token
 1. `POST /api/auth/login` con `{"email": "...", "password": "..."}`. Se comprueba con el mismo `UsuarioDetailsService` y BCrypt que el login web.
 2. La respuesta trae `token` (JWT firmado con HS256), `expiraEnSegundos` (60 min por defecto) y los roles.
@@ -37,10 +40,11 @@ Invoke-RestMethod -Uri http://localhost:8082/api/usuarios -Headers @{ Authorizat
 - `api/CatalogoApiController.java`: endpoints públicos (`@RestController` → JSON).
 - `api/AuthApiController.java`: login que devuelve el token y `/api/auth/yo`.
 - `api/PrestamoApiController.java` (USER) y `api/UsuarioApiController.java` (ADMIN).
+- `service/PrestamoService.java`: las reglas del préstamo (14 días, libro disponible, 404/409) en un solo lugar; las usan la web (`UserController`) y la API.
 - `api/dto/`: lo que sale y entra por la API. No se devuelven las entidades para no exponer contraseñas ni entrar en bucles entre relaciones.
 - `security/ApiSecurityConfig.java`: segunda `SecurityFilterChain` solo para `/api/**` (`@Order(1)`), sin sesión ni CSRF, con *resource server* JWT; también la clave, el codificador y el decodificador del token.
 - `security/TokenService.java`: arma y firma el JWT.
 - `config/OpenApiConfig.java`: portada de la documentación y esquema `bearerAuth` (botón Authorize).
-- `security/SecurityConfig.java`: la web sigue igual; solo se abrió Swagger UI.
-- `pom.xml`: `spring-boot-starter-security-oauth2-resource-server` y `springdoc-openapi-starter-webmvc-ui` 3.1.1 (la de Spring Boot 4.1).
+- `security/SecurityConfig.java`: la web sigue igual; se abrieron Swagger UI y la página `/403`.
+- `pom.xml`: `spring-boot-starter-security-oauth2-resource-server`, `springdoc-openapi-starter-webmvc-ui` 3.1.1 (la de Spring Boot 4.1) y `h2` solo para tests.
 - `application.properties` y `docker-compose.yml`: `APP_JWT_SECRET` y `APP_JWT_MINUTOS`.
