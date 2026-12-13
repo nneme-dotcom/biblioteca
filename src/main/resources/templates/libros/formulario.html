@@ -22,6 +22,8 @@
         <option th:each="g : ${generos}" th:value="${g}" th:text="${g}"></option>
       </select>
     </label>
+    <!-- Opcional: el número de la portada en Open Library. Si queda vacío, la estantería la busca sola. -->
+    <label>Portada (id de Open Library) <input type="number" min="1" th:field="*{portadaId}"></label>
     <!-- Con Ctrl apretado podés elegir más de un autor. -->
     <label>Autores
       <select name="autorIds" multiple>

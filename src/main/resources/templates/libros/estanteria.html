@@ -12,11 +12,11 @@
   <th:block th:replace="~{fragments/menu :: tema}"></th:block>
   <link rel="stylesheet" th:href="@{/css/estilos.css}">
   <link rel="stylesheet" th:href="@{/css/estanteria.css}">
-  <!-- three.js desde su CDN oficial (versión fija). -->
+  <!-- three.js r170 servido por la propia app (static/vendor/three): funciona sin internet. -->
   <script type="importmap">
     { "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+        "three": "/vendor/three/three.module.min.js",
+        "three/addons/": "/vendor/three/addons/" } }
   </script>
 </head>
 <!-- Vista cinematográfica del socio: solo la estantería, sin menú. Todo se hace desde los libros. -->
@@ -26,6 +26,9 @@
 
   <!-- Arriba a la izquierda, discreto: filtro visual y la barra para manejar todo con teclado. -->
   <section id="controles" class="control-cine" aria-label="Controles de la estantería">
+    <!-- En móvil el panel se pliega: este botón lo abre y lo cierra. En escritorio no se ve. -->
+    <button id="btn-panel" class="boton-cine boton-panel" type="button" aria-expanded="false" aria-controls="controles-cuerpo">Filtro y libros</button>
+    <div id="controles-cuerpo" class="controles-cuerpo">
     <fieldset id="filtro" class="filtro-cine">
       <legend>Mostrar</legend>
       <label><input type="radio" name="filtro" value="todos" checked> Todos</label>
@@ -40,6 +43,7 @@
       <button id="btn-sellar" class="boton-cine" type="button" hidden>Sellar préstamo</button>
       <button id="btn-fav" class="boton-cine" type="button" aria-pressed="false" hidden>☆ Añadir a favoritos</button>
       <button id="btn-cerrar" class="boton-cine" type="button" hidden>Cerrar (Esc)</button>
+    </div>
     </div>
   </section>
 

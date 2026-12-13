@@ -44,6 +44,17 @@ if (!webglDisponible()) {
   });
 }
 
+// En pantallas estrechas el panel de filtro y libros va plegado abajo y se despliega con un botón,
+// así no tapa la estantería ni la ayuda. En pantallas anchas el botón no se ve y el panel queda abierto.
+const btnPanel = $('#btn-panel');
+function plegarPanel(abrir) {
+  $('#controles').classList.toggle('abierto', abrir);
+  btnPanel.setAttribute('aria-expanded', String(abrir));
+  btnPanel.textContent = abrir ? 'Ocultar filtro y libros' : 'Filtro y libros';
+}
+btnPanel.addEventListener('click', () => plegarPanel(!$('#controles').classList.contains('abierto')));
+plegarPanel(false);
+
 function anunciar(texto) {
   const a = $('#anuncio');
   a.textContent = '';                     // vaciar y volver a escribir: así se lee aunque se repita
@@ -54,9 +65,14 @@ async function iniciar() {
   const libros = await (await fetch('/libros/datos', { headers: { Accept: 'application/json' } })).json();
   const ctx = crearEscenario(contenedor, {
     camara: [0.08, 0.8, 2.5], mira: [0, 0.72, 0], limites: { min: 0.45, max: 3.0, polarMin: 1.05, polarMax: 1.8 },
+    // Sala en penumbra y cálida: menos luz de relleno y de entorno, la lámpara de lectura manda.
+    ambiente: { fondo: 0x0f0b08, nieblaDe: 2.3, nieblaA: 5.2, entorno: 0.32, foco: 26, colorFoco: 0xffc485,
+      relleno: 0.08, cielo: 0.07, lampara: 2.2, alcanceLampara: 3.0 },
   });
   const { escena, cam, controles, renderer, alCuadro, foco } = ctx;
-  foco.position.set(0.5, 2.7, 2.1); foco.target.position.set(0, 0.7, 0); foco.angle = 0.55;
+  foco.position.set(0.5, 2.7, 2.1); foco.target.position.set(0, 0.7, 0);
+  // Cono más cerrado y borde muy suave: un charco de luz sobre el mueble y la pared en penumbra.
+  foco.angle = 0.4; foco.penumbra = 0.85;
   // Luz de lectura: se enciende cuando abrís un libro.
   const lectura = new THREE.PointLight(0xffe2b8, 0, 1.6, 2);
   escena.add(lectura);
@@ -262,6 +278,8 @@ async function iniciar() {
   // --- Abrir y cerrar un libro --------------------------------------------------
   let vueltaCamara = null;
   async function abrir(g) {
+    // En el móvil el panel se pliega para dejar ver el libro abierto.
+    if (window.matchMedia('(max-width: 760px)').matches) plegarPanel(false);
     ocupado = true; tip.hidden = true; controles.enabled = false;
     g.userData.enMano = true; abierto = g; zonaResaltada = null;
     sel.value = String(g.userData.libro.id);
@@ -291,7 +309,7 @@ async function iniciar() {
       g.quaternion.slerpQuaternions(q0, qLector, e);
       lectura.intensity = 0.25 * e;
     });
-    await animar(3200, (k) => abrirLibro(g, k));
+    await animar(1600, (k) => abrirLibro(g, k));   // tapa + hojas: la mitad que antes (3200 ms)
     ayuda.textContent = AYUDA_LIBRO;
     ocupado = false;
     actualizarBarra();
@@ -331,11 +349,21 @@ async function iniciar() {
     const l = g.userData.libro;
     if (!l.disponible || ocupado) return;
     ocupado = true;
-    const r = await fetch(`/user/api/prestamos/${l.id}`, { method: 'POST', headers: { [csrf.header]: csrf.token, Accept: 'application/json' } });
-    const d = r.ok ? await r.json() : { ok: false, mensaje: 'No se pudo registrar el préstamo.' };
+    // Si el servidor dice que no (409: ya está prestado) o se corta la red, se avisa y la ficha queda como estaba.
+    let d;
+    try {
+      const r = await fetch(`/user/api/prestamos/${l.id}`, { method: 'POST', headers: { [csrf.header]: csrf.token, Accept: 'application/json' } });
+      d = await r.json().catch(() => ({ ok: false }));
+      if (!r.ok || !d.ok) d = { ok: false, mensaje: d.mensaje || 'No se pudo registrar el préstamo.' };
+    } catch (e) {
+      d = { ok: false, mensaje: 'Sin conexión con la biblioteca. Probá de nuevo.' };
+    }
     if (!d.ok) { aviso(d.mensaje, true); ocupado = false; return; }
     l.disponible = false;
     l.prestamo = { fechaPrestamo: d.fechaPrestamo, fechaDevolucion: d.fechaDevolucion, diasRestantes: d.diasRestantes, vencido: false, propio: true };
+    // el renglón nuevo de la ficha: se escribe a mano mientras baja el sello
+    (l.historial = l.historial || []).push({ fechaPrestamo: d.fechaPrestamo, fechaDevolucion: d.fechaDevolucion, socio: d.socio || 'vos', propio: true, devuelto: false });
+    g.userData.recienSellado = true;
     // El sello baja sobre la ficha y deja la tinta.
     await animar(700, (k) => dibujarContratapa(g, { sello: k }));
     dibujarContratapa(g, { sello: 1, resaltar: zonaResaltada === 'favorito' ? 'favorito' : null });
@@ -346,8 +374,11 @@ async function iniciar() {
 
   async function alternarFavorito(g) {
     const l = g.userData.libro;
-    const r = await fetch(`/user/api/favoritos/${l.id}`, { method: 'POST', headers: { [csrf.header]: csrf.token, Accept: 'application/json' } });
-    if (!r.ok) return;
+    let r;
+    try {
+      r = await fetch(`/user/api/favoritos/${l.id}`, { method: 'POST', headers: { [csrf.header]: csrf.token, Accept: 'application/json' } });
+    } catch (e) { r = null; }
+    if (!r || !r.ok) { aviso('No se pudo cambiar el favorito. Probá de nuevo.', true); return; }
     l.favorito = (await r.json()).favorito;
     pintarInsignia(g);
     if (abierto === g) dibujarContratapa(g, { sello: selloDe(g), resaltar: zonaResaltada });
@@ -428,8 +459,60 @@ function estadoEnEstante(g) {
 // crear una textura por cuadro) y se liberan al devolverlo al estante.
 // ---------------------------------------------------------------------------------
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-// Ficha clásica y sobria: cartulina marfil, tinta negra de máquina de escribir, renglones finos.
-// Al sellar, la fecha de devolución se estampa en tinta roja en el primer renglón libre.
+// Ficha de préstamo pegada con cinta en la contratapa, como en las bibliotecas de antes:
+// cartulina envejecida, cabecera BIBLIOTECA VIRTUAL, título del libro y una tabla
+// (Fecha inicio · Fecha de devolución · Nombre) con un renglón escrito a mano por cada préstamo.
+// Al sellar, el renglón nuevo se escribe de izquierda a derecha (sello = 0 → 1).
+const LETRA_MANO = "'Caveat', 'Segoe Print', 'Comic Sans MS', cursive";
+let letraLista = false;
+function asegurarLetra(g) {
+  if (letraLista || !document.fonts) return;
+  document.fonts.load(`700 48px ${LETRA_MANO}`).then(() => {
+    letraLista = true;
+    if (g.userData.contratapa) dibujarContratapa(g, { sello: 1 });
+  }).catch(() => { letraLista = true; });
+}
+// Azar con semilla: la ficha de cada libro se ve siempre igual (se redibuja en cada cuadro del sello).
+function azarFicha(semilla) {
+  let s = (semilla * 9301 + 49297) % 233280;
+  return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+}
+// Escribe en la posición actual del lienzo, estrechando la letra si no entra en la columna.
+function escribirEnCelda(x, texto, ancho) {
+  const w = x.measureText(texto).width;
+  if (w > ancho) x.scale(ancho / w, 1);
+  x.fillText(texto, 0, 0);
+}
+function fechaFicha(s) { const [a, m, d] = s.split('-'); return `${d}/${m}/${a}`; }
+// Trozo de cinta de carrocero, translúcida y con los extremos rasgados.
+function cinta(x, cx, cy, w, h, ang, r) {
+  x.save(); x.translate(cx, cy); x.rotate(ang);
+  x.beginPath(); x.moveTo(-w / 2, -h / 2);
+  x.lineTo(w / 2, -h / 2);
+  for (let i = 0; i <= 6; i++) x.lineTo(w / 2 + (r() - 0.5) * 10, -h / 2 + (h * i) / 6);
+  x.lineTo(-w / 2, h / 2);
+  for (let i = 6; i >= 0; i--) x.lineTo(-w / 2 + (r() - 0.5) * 10, -h / 2 + (h * i) / 6);
+  x.closePath();
+  x.shadowColor = 'rgba(60,40,10,.35)'; x.shadowBlur = 5; x.shadowOffsetY = 1;
+  x.fillStyle = 'rgba(214,190,132,.9)'; x.fill();
+  x.shadowColor = 'transparent';
+  x.fillStyle = 'rgba(255,250,235,.18)'; x.fillRect(-w / 2, -h / 2, w, h * 0.35);
+  x.restore();
+}
+// Manchas y vetas de papel viejo dentro de un rectángulo.
+function envejecer(x, ax, ay, w, h, r, cuantas, alfa) {
+  for (let i = 0; i < cuantas; i++) {
+    const cx = ax + r() * w, cy = ay + r() * h, rad = 30 + r() * 140;
+    const gr = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    gr.addColorStop(0, `rgba(150,110,50,${alfa * (0.4 + r())})`); gr.addColorStop(1, 'rgba(150,110,50,0)');
+    x.fillStyle = gr; x.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+  // bordes más tostados
+  const v = x.createRadialGradient(ax + w / 2, ay + h / 2, Math.min(w, h) * 0.35, ax + w / 2, ay + h / 2, Math.max(w, h) * 0.75);
+  v.addColorStop(0, 'rgba(120,85,35,0)'); v.addColorStop(1, `rgba(120,85,35,${alfa * 2.2})`);
+  x.fillStyle = v; x.fillRect(ax, ay, w, h);
+}
+
 function dibujarContratapa(g, { sello = 0, resaltar = null } = {}) {
   const l = g.userData.libro;
   const { fondo, alto } = g.userData;
@@ -441,119 +524,116 @@ function dibujarContratapa(g, { sello = 0, resaltar = null } = {}) {
     cc = { c, x, W, H, tex: null };
     g.userData.contratapa = cc;
   }
-  const x = cc.x;
-  const mono = "'Courier New', Courier, monospace", serif = "Georgia, 'Times New Roman', serif";
-  const tinta = '#0e0d0c', gris = '#3d3830', linea = 'rgba(20,18,16,.42)', rojo = '#9a1b22';
+  asegurarLetra(g);
+  const x = cc.x, r = azarFicha(l.id * 7 + 3);
+  const serif = "Georgia, 'Times New Roman', serif";
+  const imprenta = '#14110d', tintaMano = '#1c1f6e', linea = 'rgba(20,16,12,.85)', rojo = '#a3121b';
 
-  // Guarda de papel liso.
+  // Guarda: papel viejo con manchas.
   x.clearRect(0, 0, W, H);
-  x.fillStyle = '#efe8d8'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#ddcca6'; x.fillRect(0, 0, W, H);
+  envejecer(x, 0, 0, W, H, r, 16, 0.09);
 
-  // Ficha.
-  const fx = W * 0.09, fy = H * 0.045, fw = W * 0.82, fh = H * 0.7;
-  x.save();
-  x.shadowColor = 'rgba(0,0,0,.18)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
-  x.fillStyle = '#fbf8f1'; x.fillRect(fx, fy, fw, fh);
-  x.restore();
-  // sombra interior suave en los bordes de la cartulina (se curva un poco, como la de verdad)
-  sombraInterior(x, fx, fy, fw, fh, 16, 0.07);
-  const izq = fx + 44, der = fx + fw - 44;
-  x.textBaseline = 'alphabetic';
+  // Ficha de cartulina.
+  const fx = W * 0.075, fy = H * 0.05, fw = W * 0.85, fh = H * 0.74;
+  x.save(); x.shadowColor = 'rgba(40,25,5,.22)'; x.shadowBlur = 12; x.shadowOffsetY = 3;
+  x.fillStyle = '#ead9b0'; x.fillRect(fx, fy, fw, fh); x.restore();
+  envejecer(x, fx, fy, fw, fh, r, 10, 0.07);
+  sombraInterior(x, fx, fy, fw, fh, 14, 0.08);
 
-  // Cabecera.
-  let yy = fy + 62;
-  x.fillStyle = gris; x.font = `400 28px ${serif}`; x.textAlign = 'left';
-  x.fillText('B I B L I O T E C A   F P 0 6 5', izq, yy);
-  x.textAlign = 'right'; x.fillText('Nº ' + String(l.id).padStart(5, '0'), der - 56, yy);
-  // favorito: estrella fina (rellena si es favorito); con el ratón encima, un halo suave
+  // Cabecera impresa.
+  const izq = fx + 36, der = fx + fw - 36;
+  x.textBaseline = 'alphabetic'; x.textAlign = 'center'; x.fillStyle = imprenta;
+  x.font = `400 68px ${serif}`;
+  x.fillText('BIBLIOTECA VIRTUAL', W / 2, fy + 96);
+  // Título del libro (una sola vez, en vez de una columna repetida) y autor.
+  x.font = `italic 30px ${serif}`; x.fillStyle = '#2e261d';
+  const sub = `${l.titulo} · ${l.autores.join(', ')}`;
+  textoEnLineas(x, sub.length > 58 ? l.titulo : sub, W / 2, fy + 146, fw - 160, 36);
+  x.textAlign = 'left'; x.font = `400 24px ${serif}`; x.fillStyle = '#6a5c4c';
+  x.fillText('Nº ' + String(l.id).padStart(5, '0'), izq, fy + 46);
+
+  // Favorito: estrella en la esquina (rellena si es favorito), con halo al pasar el ratón.
+  const sx = der - 14, sy = fy + 38;
   if (resaltar === 'favorito') {
-    x.save(); const hg = x.createRadialGradient(der - 16, yy - 9, 4, der - 16, yy - 9, 42);
+    x.save(); const hg = x.createRadialGradient(sx, sy, 4, sx, sy, 42);
     hg.addColorStop(0, 'rgba(201,161,78,.45)'); hg.addColorStop(1, 'rgba(201,161,78,0)');
-    x.fillStyle = hg; x.beginPath(); x.arc(der - 16, yy - 9, 42, 0, Math.PI * 2); x.fill(); x.restore();
+    x.fillStyle = hg; x.beginPath(); x.arc(sx, sy, 42, 0, Math.PI * 2); x.fill(); x.restore();
   }
-  x.save(); x.lineWidth = 2.5; x.strokeStyle = tinta; x.fillStyle = l.favorito ? rojo : 'transparent';
-  estrella(x, der - 16, yy - 9, 20, 9); x.fill(); x.stroke(); x.restore();
-  yy += 22; x.fillStyle = tinta; x.fillRect(izq, yy, der - izq, 2);
+  x.save(); x.lineWidth = 2.5; x.strokeStyle = imprenta; x.fillStyle = l.favorito ? rojo : 'transparent';
+  estrella(x, sx, sy, 19, 8); x.fill(); x.stroke(); x.restore();
 
-  // Datos del libro, en renglones.
-  const apellido = (l.autores[0] || '').split(' ').slice(-1)[0] || '';
-  const campos = [
-    ['Autor', l.autores.join(', ')],
-    ['Título', l.titulo],
-    ['Signatura', `${CODIGO[l.genero] || 'NOV'} ${quitarTildes(apellido).slice(0, 3).toUpperCase()} ${l.anio || 's/f'}`],
-  ];
+  // Tabla con borde grueso: Fecha inicio · Fecha de devolución · Nombre.
+  const tx = izq, ty = fy + 196, tw = der - izq, th = fy + fh - 34 - ty;
+  const c1 = tx + tw * 0.27, c2 = tx + tw * 0.56;
+  const cab = 76, paso = 58;
+  const filas = Math.max(6, Math.floor((th - cab) / paso));
+  const alturaTabla = cab + filas * paso;
+  x.strokeStyle = imprenta; x.lineWidth = 6; x.strokeRect(tx, ty, tw, alturaTabla);
+  x.lineWidth = 3.4; x.beginPath(); x.moveTo(tx, ty + cab); x.lineTo(tx + tw, ty + cab); x.stroke();
+  x.lineWidth = 3; x.beginPath();
+  [c1, c2].forEach((cx) => { x.moveTo(cx, ty); x.lineTo(cx, ty + alturaTabla); });
+  x.stroke();
+  x.strokeStyle = linea; x.lineWidth = 2.2; x.beginPath();
+  for (let i = 1; i < filas; i++) { const yl = ty + cab + i * paso; x.moveTo(tx, yl); x.lineTo(tx + tw, yl); }
+  x.stroke();
+  x.fillStyle = imprenta; x.textAlign = 'center'; x.font = `400 30px ${serif}`;
+  x.fillText('Fecha inicio', (tx + c1) / 2, ty + 47);
+  x.fillText('Fecha de', (c1 + c2) / 2, ty + 33); x.fillText('devolución', (c1 + c2) / 2, ty + 63);
+  x.fillText('Nombre', (c2 + tx + tw) / 2, ty + 47);
+
+  // Renglones escritos a mano. El último préstamo propio se escribe con el sello si es nuevo.
+  const renglones = (l.historial || []).slice(-filas);
   x.textAlign = 'left';
-  yy += 62;
-  campos.forEach(([k, v]) => {
-    x.fillStyle = gris; x.font = `italic 28px ${serif}`; x.fillText(k, izq, yy);
-    x.fillStyle = tinta; x.font = `700 38px ${mono}`;
-    const fin = textoEnLineas(x, v, izq + 170, yy, der - izq - 170, 44);
-    for (let r = yy; r <= fin; r += 44) { x.fillStyle = linea; x.fillRect(izq + 160, r + 10, der - izq - 160, 1.5); }
-    yy = fin + 60;
+  renglones.forEach((ren, i) => {
+    const yl = ty + cab + (i + 1) * paso - 15;
+    const nuevo = ren.propio && !ren.devuelto && i === renglones.length - 1 && g.userData.recienSellado;
+    const k = nuevo ? Math.min(1, sello) : 1;
+    if (k <= 0) return;
+    x.save();
+    if (k < 1) { x.beginPath(); x.rect(tx, yl - paso, tw * k, paso + 10); x.clip(); }
+    x.fillStyle = tintaMano; x.font = `700 48px ${LETRA_MANO}`;
+    const tem = (r() - 0.5) * 0.02;
+    x.save(); x.translate(tx + 14, yl); x.rotate(tem); escribirEnCelda(x, fechaFicha(ren.fechaPrestamo), c1 - tx - 26); x.restore();
+    const vencida = !ren.devuelto && l.prestamo && l.prestamo.vencido;
+    x.fillStyle = vencida ? rojo : tintaMano;
+    x.save(); x.translate(c1 + 14, yl); x.rotate(-tem); escribirEnCelda(x, fechaFicha(ren.fechaDevolucion), c2 - c1 - 26); x.restore();
+    x.fillStyle = tintaMano;
+    x.save(); x.translate(c2 + 16, yl); x.rotate(tem * 0.6);
+    escribirEnCelda(x, ren.socio || '—', tx + tw - c2 - 30); x.restore();
+    x.restore();
   });
 
-  // Tabla de préstamos.
-  yy += 4;
-  const cols = [izq, izq + (der - izq) * 0.36, izq + (der - izq) * 0.72];
-  x.fillStyle = gris; x.font = `400 26px ${serif}`;
-  x.fillText('Prestado', cols[0], yy); x.fillText('Devolver antes del', cols[1], yy); x.fillText('Socio', cols[2], yy);
-  yy += 12; x.fillStyle = tinta; x.fillRect(izq, yy, der - izq, 2);
-  const paso = 56, filas = 5, y0 = yy;
-  for (let i = 1; i <= filas; i++) { x.fillStyle = linea; x.fillRect(izq, y0 + i * paso, der - izq, 1.5); }
-  [cols[1] - 14, cols[2] - 14].forEach((cx) => { x.fillStyle = linea; x.fillRect(cx, y0, 1.5, paso * filas); });
-  if (l.prestamo && (!l.prestamo.propio || sello > 0)) {
-    const yl = y0 + paso - 16;
-    const k = l.prestamo.propio ? Math.min(1, sello) : 1;
-    // fechas estampadas: tinta roja, algo torcidas, aparecen con el golpe del sello
-    x.save(); x.globalAlpha = 0.85 * Math.min(1, k * 1.4);
-    x.fillStyle = rojo; x.font = `700 30px ${mono}`;
-    x.save(); x.translate(cols[0], yl); x.rotate(-0.025); x.fillText(fechaLarga(l.prestamo.fechaPrestamo).toUpperCase(), 0, 0); x.restore();
-    const escala = 1 + (1 - k) * 0.6;
-    x.save(); x.translate(cols[1], yl); x.rotate(-0.035); x.scale(escala, escala);
-    x.fillStyle = l.prestamo.vencido ? rojo : '#7d1d22'; x.fillText(fechaLarga(l.prestamo.fechaDevolucion).toUpperCase(), 0, 0); x.restore();
-    x.restore();
-    x.fillStyle = tinta; x.font = `italic 30px ${serif}`;
-    if (k >= 1) x.fillText(l.prestamo.propio ? 'vos' : '—', cols[2], yl);
-  }
+  // Cinta en las esquinas, sobre la ficha y la guarda.
+  cinta(x, fx + 26, fy + 18, 150, 54, -0.62 + (r() - 0.5) * 0.2, r);
+  cinta(x, fx + fw - 30, fy + 22, 140, 52, 0.58 + (r() - 0.5) * 0.2, r);
+  cinta(x, fx + 30, fy + fh - 20, 150, 52, 0.5 + (r() - 0.5) * 0.2, r);
+  cinta(x, fx + fw - 26, fy + fh - 18, 140, 54, -0.55 + (r() - 0.5) * 0.2, r);
 
-  // Estado, en una línea discreta al pie de la ficha.
-  x.fillStyle = gris; x.font = `italic 26px ${serif}`;
+  // Estado, en una línea discreta debajo de la ficha.
+  x.textAlign = 'center'; x.fillStyle = '#2e261d'; x.font = `italic 30px ${serif}`;
   const pie = l.disponible ? 'Disponible para préstamo · 14 días'
     : l.prestamo && l.prestamo.propio ? `Lo tenés vos · devolvelo antes del ${fechaLarga(l.prestamo.fechaDevolucion)}`
     : l.prestamo ? `En préstamo · vuelve el ${fechaLarga(l.prestamo.fechaDevolucion)}` : 'En préstamo';
-  x.fillText(pie, izq, H * 0.655);
+  x.fillText(pie, W / 2, fy + fh + 62);
 
-  // Bolsillo de cartulina manila, con sombra interior en la boca (la ficha entra ahí).
-  const by = H * 0.68, bx = W * 0.06, bw = W * 0.88, bh = H * 0.29;
-  x.save(); x.shadowColor = 'rgba(0,0,0,.2)'; x.shadowBlur = 8; x.shadowOffsetY = -2;
-  x.fillStyle = '#dcc79d'; x.fillRect(bx, by, bw, bh);
-  x.restore();
-  const boca = x.createLinearGradient(0, by, 0, by + 30);
-  boca.addColorStop(0, 'rgba(40,28,10,.32)'); boca.addColorStop(1, 'rgba(40,28,10,0)');
-  x.fillStyle = boca; x.fillRect(bx, by, bw, 30);
-  sombraInterior(x, bx, by, bw, bh, 12, 0.12);
-  x.strokeStyle = 'rgba(60,45,20,.35)'; x.lineWidth = 2; x.strokeRect(W * 0.085, by + 18, W * 0.83, bh - 36);
-  x.fillStyle = '#3a2d17'; x.textAlign = 'center';
-  x.font = `400 30px ${serif}`; x.fillText('B I B L I O T E C A   F P 0 6 5', W / 2, by + 74);
-  x.font = `italic 24px ${serif}`; x.fillText('No retire la ficha de este bolsillo', W / 2, by + 112);
-
+  // Botón para sellar el préstamo: un sello de goma entintado sobre la guarda.
   const zonas = {};
   if (l.disponible) {
-    const bw2 = W * 0.56, bh2 = 88, bx2 = (W - bw2) / 2, byy = by + 160;
-    if (resaltar === 'sellar') { // resaltado sutil: papel un poco más oscuro y marco más grueso
-      x.fillStyle = 'rgba(58,45,23,.12)'; x.fillRect(bx2, byy, bw2, bh2);
-    }
-    x.strokeStyle = '#3a2d17'; x.lineWidth = resaltar === 'sellar' ? 5 : 3; x.strokeRect(bx2, byy, bw2, bh2);
-    x.fillStyle = '#3a2d17'; x.font = `700 36px ${mono}`; x.fillText('SELLAR PRÉSTAMO', W / 2, byy + 57);
+    const bw2 = W * 0.52, bh2 = 84, bx2 = (W - bw2) / 2, byy = Math.min(H - bh2 - 30, fy + fh + 96);
+    if (resaltar === 'sellar') { x.fillStyle = 'rgba(42,45,120,.10)'; x.fillRect(bx2, byy, bw2, bh2); }
+    x.strokeStyle = tintaMano; x.lineWidth = resaltar === 'sellar' ? 5 : 3;
+    x.strokeRect(bx2, byy, bw2, bh2); x.strokeRect(bx2 + 7, byy + 7, bw2 - 14, bh2 - 14);
+    x.fillStyle = tintaMano; x.font = `700 34px ${serif}`; x.fillText('SELLAR PRÉSTAMO', W / 2, byy + 55);
     zonas.sellar = [bx2, byy, bw2, bh2];
   }
-  zonas.favorito = [der - 50, fy + 20, 70, 70];
+  zonas.favorito = [sx - 40, sy - 40, 80, 80];
   g.userData.zonas = { ...zonas, W, H };
 
   const m = g.userData.mats.guarda;
   const nueva = !cc.tex;
   cc.tex = texturaCanvas(cc.c, cc.tex);
-  if (m.map !== cc.tex) { m.map = cc.tex; m.color.set(0xd6cfbf); m.needsUpdate = true; } // un poco más oscuro: con la luz de lectura queda como papel real
+  if (m.map !== cc.tex) { m.map = cc.tex; m.color.set(0xd6cfbf); m.needsUpdate = true; }
   else if (nueva) m.needsUpdate = true;
 }
 
@@ -564,6 +644,7 @@ function liberarContratapa(g) {
   const m = g.userData.mats.guarda;
   m.map = null; m.needsUpdate = true;
   g.userData.contratapa = null;
+  g.userData.recienSellado = false;
 }
 
 // Oscurece apenas los bordes de un rectángulo por dentro (papel con algo de volumen).

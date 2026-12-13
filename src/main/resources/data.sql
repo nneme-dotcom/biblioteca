@@ -182,6 +182,67 @@ INSERT IGNORE INTO libro_autor (libro_id, autor_id) VALUES
 
 -- Dos préstamos con fechas relativas a hoy, para que el panel del admin muestre los tres estados:
 -- 'Cien años de soledad' vence en 2 días (ámbar) y '1984' en 9 días (verde). Solo se crean la primera vez.
+-- (INTERVAL '12' DAY con comillas: lo entienden MariaDB y H2, la base de los tests).
 INSERT IGNORE INTO prestamo (id, libro_id, usuario_id, fecha_prestamo, fecha_devolucion_prevista, devuelto) VALUES
- (1001, 101, 2, CURDATE() - INTERVAL 12 DAY, CURDATE() + INTERVAL 2 DAY, false),
- (1002, 132, 3, CURDATE() - INTERVAL 5 DAY,  CURDATE() + INTERVAL 9 DAY, false);
+ (1001, 101, 2, CURRENT_DATE - INTERVAL '12' DAY, CURRENT_DATE + INTERVAL '2' DAY, false),
+ (1002, 132, 3, CURRENT_DATE - INTERVAL '5' DAY,  CURRENT_DATE + INTERVAL '9' DAY, false);
+
+-- ===================== Mejoras de la vista 3D =====================
+-- Portada de cada libro en Open Library (covers.openlibrary.org/b/id/<id>-L.jpg). Los ISBN de los datos
+-- de ejemplo no coinciden con los de Open Library, así que el id se fijó a mano buscando por título y autor.
+-- Antes estaba escrito en biblioteca3d.js; ahora vive en la BD y se puede cambiar desde el formulario del libro.
+UPDATE libro SET portada_id = 10832290 WHERE id = 1 AND portada_id IS NULL; -- Ficciones
+UPDATE libro SET portada_id = 14408958 WHERE id = 2 AND portada_id IS NULL; -- El Aleph
+UPDATE libro SET portada_id = 1047466 WHERE id = 3 AND portada_id IS NULL; -- Rayuela
+UPDATE libro SET portada_id = 5721778 WHERE id = 4 AND portada_id IS NULL; -- Bestiario
+UPDATE libro SET portada_id = 5517733 WHERE id = 5 AND portada_id IS NULL; -- El túnel
+UPDATE libro SET portada_id = 8078732 WHERE id = 6 AND portada_id IS NULL; -- Sobre héroes y tumbas
+UPDATE libro SET portada_id = 1046845 WHERE id = 7 AND portada_id IS NULL; -- La invención de Morel
+UPDATE libro SET portada_id = 6562964 WHERE id = 8 AND portada_id IS NULL; -- Seis problemas para don Isidro Parodi
+UPDATE libro SET portada_id = 10832253 WHERE id = 9 AND portada_id IS NULL; -- Antología de la literatura fantástica
+UPDATE libro SET portada_id = 5443170 WHERE id = 10 AND portada_id IS NULL; -- El beso de la mujer araña
+UPDATE libro SET portada_id = 10239068 WHERE id = 11 AND portada_id IS NULL; -- Nuestra parte de noche
+UPDATE libro SET portada_id = 12328823 WHERE id = 12 AND portada_id IS NULL; -- Crimen y castigo
+UPDATE libro SET portada_id = 11609759 WHERE id = 13 AND portada_id IS NULL; -- Los hermanos Karamázov
+UPDATE libro SET portada_id = 12070505 WHERE id = 14 AND portada_id IS NULL; -- El idiota
+UPDATE libro SET portada_id = 6908257 WHERE id = 15 AND portada_id IS NULL; -- Memorias del subsuelo
+UPDATE libro SET portada_id = 12808734 WHERE id = 101 AND portada_id IS NULL; -- Cien años de soledad
+UPDATE libro SET portada_id = 15117595 WHERE id = 102 AND portada_id IS NULL; -- La casa de los espíritus
+UPDATE libro SET portada_id = 14032826 WHERE id = 103 AND portada_id IS NULL; -- Pedro Páramo
+UPDATE libro SET portada_id = 12521098 WHERE id = 104 AND portada_id IS NULL; -- La ciudad y los perros
+UPDATE libro SET portada_id = 12192837 WHERE id = 105 AND portada_id IS NULL; -- El amor en los tiempos del cólera
+UPDATE libro SET portada_id = 15182511 WHERE id = 106 AND portada_id IS NULL; -- Crónica de una muerte anunciada
+UPDATE libro SET portada_id = 7993929 WHERE id = 107 AND portada_id IS NULL; -- La tregua
+UPDATE libro SET portada_id = 15215334 WHERE id = 108 AND portada_id IS NULL; -- Los detectives salvajes
+UPDATE libro SET portada_id = 10584001 WHERE id = 109 AND portada_id IS NULL; -- Como agua para chocolate
+UPDATE libro SET portada_id = 1047470 WHERE id = 110 AND portada_id IS NULL; -- El llano en llamas
+UPDATE libro SET portada_id = 99816 WHERE id = 111 AND portada_id IS NULL; -- Cuentos de amor de locura y de muerte
+UPDATE libro SET portada_id = 1047767 WHERE id = 112 AND portada_id IS NULL; -- Final del juego
+UPDATE libro SET portada_id = 12774154 WHERE id = 113 AND portada_id IS NULL; -- El libro de arena
+UPDATE libro SET portada_id = 15147880 WHERE id = 114 AND portada_id IS NULL; -- Las cosas que perdimos en el fuego
+UPDATE libro SET portada_id = 4923387 WHERE id = 115 AND portada_id IS NULL; -- Doce cuentos peregrinos
+UPDATE libro SET portada_id = 13874898 WHERE id = 116 AND portada_id IS NULL; -- Historias de cronopios y de famas
+UPDATE libro SET portada_id = 14861046 WHERE id = 117 AND portada_id IS NULL; -- Pájaros en la boca
+UPDATE libro SET portada_id = 13145673 WHERE id = 118 AND portada_id IS NULL; -- Los peligros de fumar en la cama
+UPDATE libro SET portada_id = 7995065 WHERE id = 119 AND portada_id IS NULL; -- El informe de Brodie
+UPDATE libro SET portada_id = 7260092 WHERE id = 120 AND portada_id IS NULL; -- Don Quijote de la Mancha
+UPDATE libro SET portada_id = 12327215 WHERE id = 121 AND portada_id IS NULL; -- Ana Karenina
+UPDATE libro SET portada_id = 1047136 WHERE id = 122 AND portada_id IS NULL; -- Guerra y paz
+UPDATE libro SET portada_id = 13500156 WHERE id = 123 AND portada_id IS NULL; -- Madame Bovary
+UPDATE libro SET portada_id = 15240603 WHERE id = 124 AND portada_id IS NULL; -- Orgullo y prejuicio
+UPDATE libro SET portada_id = 15128534 WHERE id = 125 AND portada_id IS NULL; -- Moby Dick
+UPDATE libro SET portada_id = 13209436 WHERE id = 126 AND portada_id IS NULL; -- La metamorfosis
+UPDATE libro SET portada_id = 12334469 WHERE id = 127 AND portada_id IS NULL; -- El proceso
+UPDATE libro SET portada_id = 13919410 WHERE id = 128 AND portada_id IS NULL; -- Hamlet
+UPDATE libro SET portada_id = 13482823 WHERE id = 129 AND portada_id IS NULL; -- Los miserables
+UPDATE libro SET portada_id = 15140929 WHERE id = 130 AND portada_id IS NULL; -- Fahrenheit 451
+UPDATE libro SET portada_id = 13147157 WHERE id = 131 AND portada_id IS NULL; -- Crónicas marcianas
+UPDATE libro SET portada_id = 8745958 WHERE id = 132 AND portada_id IS NULL; -- 1984
+UPDATE libro SET portada_id = 14132626 WHERE id = 133 AND portada_id IS NULL; -- Un mundo feliz
+UPDATE libro SET portada_id = 8078328 WHERE id = 134 AND portada_id IS NULL; -- Frankenstein
+UPDATE libro SET portada_id = 12216503 WHERE id = 135 AND portada_id IS NULL; -- Drácula
+UPDATE libro SET portada_id = 15265008 WHERE id = 136 AND portada_id IS NULL; -- El resplandor
+UPDATE libro SET portada_id = 12996484 WHERE id = 137 AND portada_id IS NULL; -- Asesinato en el Orient Express
+UPDATE libro SET portada_id = 14279159 WHERE id = 138 AND portada_id IS NULL; -- El sabueso de los Baskerville
+UPDATE libro SET portada_id = 12446667 WHERE id = 139 AND portada_id IS NULL; -- El nombre de la rosa
+UPDATE libro SET portada_id = 13540538 WHERE id = 140 AND portada_id IS NULL; -- Fundación

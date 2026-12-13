@@ -1,3 +1,12 @@
+/* Letra manuscrita de la ficha de préstamo (Caveat, licencia OFL: static/fonts/OFL-Caveat.txt).
+   Servida por la app: no depende de Google Fonts. */
+@font-face { font-family: 'Caveat'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('../fonts/caveat-latin-700.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Caveat'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('../fonts/caveat-latin-ext-700.woff2') format('woff2');
+  unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
 /* Pantallas 3D (estantería del socio y panel del admin).
    Regla de oro: todo el texto va en HTML por encima del 3D, sobre fondos sólidos y con buen contraste. */
 /* La página ocupa toda la ventana: menú arriba y la escena en el resto. */
@@ -21,7 +30,7 @@
 
 /* Viñeteado suave, como en una foto. */
 .sala3d::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-                 background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.45) 100%); }
+                 background: radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 50%, rgba(0,0,0,0.58) 100%); }
 .hud, .ficha, .cargando { z-index: 2; }
 .hud { transition: opacity .3s; }
 .con-ficha .hud { opacity: 0; pointer-events: none; }
@@ -221,9 +230,25 @@
 .barra-acceso .boton-cine { padding: 5px 11px; font-size: 13px; }
 .barra-acceso .boton-cine[hidden] { display: none; }
 .kpis-cine .barra-acceso { margin-top: 10px; }
+/* Panel plegable: en pantallas anchas el botón no se ve y el cuerpo está siempre abierto. */
+.controles-cuerpo { display: flex; flex-direction: column; gap: 8px; }
+.boton-panel { display: none; }
 @media (max-width: 760px) {
-  .control-cine { top: auto; bottom: 64px; }
+  /* Barra inferior a lo ancho: plegada solo muestra el botón; abierta, el filtro y la lista encima. */
+  .control-cine { top: auto; left: 8px; right: 8px; bottom: 8px; max-width: none; padding: 6px; gap: 6px;
+                  border-radius: 14px; box-shadow: 0 -4px 18px rgba(0,0,0,.35); }
+  .boton-panel { display: block; width: 100%; min-height: 44px; font-size: 15px; }
+  .boton-panel::before { content: '▴ '; }
+  .control-cine.abierto .boton-panel::before { content: '▾ '; }
+  .controles-cuerpo { display: none; max-height: 55vh; overflow-y: auto; padding: 4px 2px 2px; }
+  .control-cine.abierto .controles-cuerpo { display: flex; }
+  .filtro-cine label, .barra-acceso .boton-cine { min-height: 40px; }
+  .barra-acceso select { flex-basis: 100%; min-height: 40px; font-size: 16px; }
+  /* La ayuda sube encima de la barra y se oculta mientras el panel está abierto. */
+  .ayuda { bottom: 66px; font-size: 13px; padding: 6px 12px; }
+  .control-cine.abierto ~ .ayuda { display: none; }
   .esquina { max-width: calc(100% - 28px); }
+  .esquina .boton-cine { padding: 6px 11px; font-size: 13px; }
   .aviso-cine { max-width: calc(100% - 40px); top: 64px; }
 }
 @media (prefers-reduced-motion: reduce) {

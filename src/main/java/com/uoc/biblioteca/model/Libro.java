@@ -24,6 +24,10 @@ public class Libro {
     // En qué estante va: Novela, Cuento, Clásicos o Género (ciencia ficción, policial y terror).
     private String genero;
 
+    // Id de la portada en Open Library (covers.openlibrary.org/b/id/<id>-L.jpg). Opcional: si falta,
+    // la estantería 3D la busca por título y autor.
+    private Long portadaId;
+
     // ¿Está en la estantería? Si alguien lo tiene prestado, no.
     private boolean disponible = true;
 
@@ -57,6 +61,9 @@ public class Libro {
 
     public String getGenero() { return genero; }
     public void setGenero(String genero) { this.genero = genero; }
+
+    public Long getPortadaId() { return portadaId; }
+    public void setPortadaId(Long portadaId) { this.portadaId = portadaId; }
 
     public boolean isDisponible() { return disponible; }
     public void setDisponible(boolean disponible) { this.disponible = disponible; }

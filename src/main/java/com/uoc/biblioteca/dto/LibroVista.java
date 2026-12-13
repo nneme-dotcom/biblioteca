@@ -11,7 +11,10 @@ public record LibroVista(
         Integer anio,
         String isbn,
         String genero,
+        Long portadaId,
         boolean disponible,
         boolean favorito,
-        PrestamoVista prestamo) {
+        PrestamoVista prestamo,
+        // Todos los préstamos del libro, del más viejo al más nuevo: los renglones de la ficha.
+        List<RenglonFicha> historial) {
 }

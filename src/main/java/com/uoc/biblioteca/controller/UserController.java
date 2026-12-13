@@ -1,11 +1,14 @@
 package com.uoc.biblioteca.controller;
 
+import com.uoc.biblioteca.dto.RenglonFicha;
 import com.uoc.biblioteca.model.Libro;
 import com.uoc.biblioteca.model.Prestamo;
 import com.uoc.biblioteca.model.Usuario;
 import com.uoc.biblioteca.repository.LibroRepository;
 import com.uoc.biblioteca.repository.PrestamoRepository;
 import com.uoc.biblioteca.repository.UsuarioRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -96,23 +99,30 @@ public class UserController {
     @PostMapping("/api/prestamos/{libroId}")
     @ResponseBody
     @Transactional
-    public Map<String, Object> solicitarApi(@PathVariable Long libroId, Principal principal) {
-        Libro libro = libroRepository.findById(libroId).orElseThrow();
-        if (!libro.isDisponible()) {
-            return Map.of("ok", false, "mensaje", "Ese libro ya no está disponible.");
+    public ResponseEntity<Map<String, Object>> solicitarApi(@PathVariable Long libroId, Principal principal) {
+        Libro libro = libroRepository.findById(libroId).orElse(null);
+        if (libro == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("ok", false, "mensaje", "Ese libro no existe."));
         }
+        if (!libro.isDisponible()) {
+            // 409: alguien se lo llevó mientras tanto. La estantería muestra el mensaje.
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("ok", false, "mensaje", "Ese libro ya no está disponible."));
+        }
+        Usuario socio = actual(principal);
         Prestamo p = new Prestamo();
         p.setLibro(libro);
-        p.setUsuario(actual(principal));
+        p.setUsuario(socio);
         p.setFechaPrestamo(LocalDate.now());
         p.setFechaDevolucionPrevista(LocalDate.now().plusDays(DIAS_PRESTAMO));
         p.setDevuelto(false);
         prestamoRepository.save(p);
         libro.setDisponible(false);
-        return Map.of("ok", true,
+        // "socio" va como en la ficha (inicial y apellido) para escribir el renglón nuevo.
+        return ResponseEntity.ok(Map.of("ok", true,
                 "fechaPrestamo", String.valueOf(p.getFechaPrestamo()),
                 "fechaDevolucion", String.valueOf(p.getFechaDevolucionPrevista()),
-                "diasRestantes", DIAS_PRESTAMO);
+                "diasRestantes", DIAS_PRESTAMO,
+                "socio", RenglonFicha.nombreCorto(socio.getNombre())));
     }
 
     // Marca o desmarca un favorito y contesta cómo quedó.

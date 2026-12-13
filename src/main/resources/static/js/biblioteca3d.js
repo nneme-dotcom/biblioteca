@@ -106,68 +106,10 @@ export function cargarImagen(url) {
 }
 
 // ---------------------------------------------------------------------------
-// Portadas reales (Open Library). Los ISBN de los datos de ejemplo no coinciden con los de
-// Open Library, así que dejamos fijado el id de portada de cada libro por su título.
-// Los libros nuevos se buscan al momento por título y autor (y se guardan en el navegador).
+// Portadas reales (Open Library). El id de portada de cada libro viene del back-end (columna
+// portada_id, se puede cambiar en el formulario del libro). Si un libro no lo tiene, se busca al
+// momento por título y autor y se guarda en el navegador. Sin internet: tapa genérica.
 // ---------------------------------------------------------------------------
-const PORTADAS = {
-  'ficciones': 10832290,
-  'el aleph': 14408958,
-  'rayuela': 1047466,
-  'bestiario': 5721778,
-  'el tunel': 5517733,
-  'sobre heroes y tumbas': 8078732,
-  'la invencion de morel': 1046845,
-  'seis problemas para don isidro parodi': 6562964,
-  'antologia de la literatura fantastica': 10832253,
-  'el beso de la mujer arana': 5443170,
-  'nuestra parte de noche': 10239068,
-  'crimen y castigo': 12328823,
-  'los hermanos karamazov': 11609759,
-  'el idiota': 12070505,
-  'memorias del subsuelo': 6908257,
-  'cien anos de soledad': 12808734,
-  'la casa de los espiritus': 15117595,
-  'pedro paramo': 14032826,
-  'la ciudad y los perros': 12521098,
-  'el amor en los tiempos del colera': 12192837,
-  'cronica de una muerte anunciada': 15182511,
-  'la tregua': 7993929,
-  'los detectives salvajes': 15215334,
-  'como agua para chocolate': 10584001,
-  'el llano en llamas': 1047470,
-  'cuentos de amor de locura y de muerte': 99816,
-  'final del juego': 1047767,
-  'el libro de arena': 12774154,
-  'las cosas que perdimos en el fuego': 15147880,
-  'doce cuentos peregrinos': 4923387,
-  'historias de cronopios y de famas': 13874898,
-  'pajaros en la boca': 14861046,
-  'los peligros de fumar en la cama': 13145673,
-  'el informe de brodie': 7995065,
-  'don quijote de la mancha': 7260092,
-  'ana karenina': 12327215,
-  'guerra y paz': 1047136,
-  'madame bovary': 13500156,
-  'orgullo y prejuicio': 15240603,
-  'moby dick': 15128534,
-  'la metamorfosis': 13209436,
-  'el proceso': 12334469,
-  'hamlet': 13919410,
-  'los miserables': 13482823,
-  'fahrenheit 451': 15140929,
-  'cronicas marcianas': 13147157,
-  '1984': 8745958,
-  'un mundo feliz': 14132626,
-  'frankenstein': 8078328,
-  'dracula': 12216503,
-  'el resplandor': 15265008,
-  'asesinato en el orient express': 12996484,
-  'el sabueso de los baskerville': 14279159,
-  'el nombre de la rosa': 12446667,
-  'fundacion': 13540538,
-};
-
 export const normalizar = (s) => (s || '').toLowerCase().normalize('NFD')
   .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
 
@@ -178,8 +120,8 @@ const guardado = {
 
 // Devuelve el id de portada de Open Library (o null si no hay).
 export async function idPortada(libro) {
+  if (libro.portadaId) return libro.portadaId;
   const clave = normalizar(libro.titulo);
-  if (PORTADAS[clave]) return PORTADAS[clave];
   const cache = guardado.leer('portada:' + clave);
   if (cache) return cache === 'no' ? null : Number(cache);
   try {
@@ -331,7 +273,12 @@ export function materialLaton(extra = {}) {
 // ---------------------------------------------------------------------------
 // Escenario: renderer físicamente correcto, luz cálida de biblioteca, sala y cámara.
 // ---------------------------------------------------------------------------
-export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0, 0.46, 0], limites = {} } = {}) {
+// ambiente: luz y color de la sala. Por defecto, los valores de siempre (los usa el panel del admin);
+// la estantería del socio pide una sala más en penumbra con la lámpara de lectura como protagonista.
+const AMBIENTE_BASE = { fondo: 0x141712, nieblaDe: 2.6, nieblaA: 6, entorno: 0.55, foco: 30, colorFoco: 0xffcf96,
+  relleno: 0.18, cielo: 0.12, lampara: 0.9, alcanceLampara: 2.2 };
+export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0, 0.46, 0], limites = {}, ambiente = {} } = {}) {
+  const amb = { ...AMBIENTE_BASE, ...ambiente };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -349,14 +296,14 @@ export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0
   contenedor.appendChild(etiquetas.domElement);
 
   const escena = new THREE.Scene();
-  escena.background = new THREE.Color(0x141712);
-  escena.fog = new THREE.Fog(0x141712, 2.6, 6);
+  escena.background = new THREE.Color(amb.fondo);
+  escena.fog = new THREE.Fog(amb.fondo, amb.nieblaDe, amb.nieblaA);
   // Reflejos realistas (IBL) sin bajar ningún HDR: un "cuarto" virtual prefiltrado con PMREM.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
   pmrem.dispose();
   escena.environment = envRT.texture;
-  escena.environmentIntensity = 0.55;
+  escena.environmentIntensity = amb.entorno;
 
   const cam = new THREE.PerspectiveCamera(38, 1, 0.02, 30);
   cam.position.set(...camara);
@@ -371,7 +318,7 @@ export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0
   controles.update();
 
   // Luces: un foco cálido desde arriba (sombras suaves), relleno frío y luz de ambiente baja.
-  const foco = new THREE.SpotLight(0xffcf96, 30, 6, 0.5, 0.65, 1.6);
+  const foco = new THREE.SpotLight(amb.colorFoco, amb.foco, 6, 0.5, 0.65, 1.6);
   foco.position.set(0.55, 2.1, 1.6);
   foco.target.position.set(0, 0.45, 0);
   foco.castShadow = true;
@@ -379,10 +326,10 @@ export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0
   // Valores de partida; ajustarSombra() los recalibra cuando ya está montado el mueble o el escritorio.
   foco.shadow.bias = -0.00015; foco.shadow.normalBias = 0.012;
   escena.add(foco, foco.target);
-  const relleno = new THREE.DirectionalLight(0x9fb4ff, 0.18); relleno.position.set(-2, 1.2, 1.5); escena.add(relleno);
-  escena.add(new THREE.HemisphereLight(0xffe9cc, 0x2a1a10, 0.12));
+  const relleno = new THREE.DirectionalLight(0x9fb4ff, amb.relleno); relleno.position.set(-2, 1.2, 1.5); escena.add(relleno);
+  escena.add(new THREE.HemisphereLight(0xffe9cc, 0x2a1a10, amb.cielo));
   // luz cálida rasante, como una lámpara de lectura delante del mueble
-  const lampara = new THREE.PointLight(0xffb86b, 0.9, 2.2, 2); lampara.position.set(-0.55, 0.95, 0.75); escena.add(lampara);
+  const lampara = new THREE.PointLight(0xffb86b, amb.lampara, amb.alcanceLampara, 2); lampara.position.set(-0.55, 0.95, 0.75); escena.add(lampara);
 
   // Sala: suelo de tablones y pared de yeso.
   const suelo = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({
@@ -484,22 +431,28 @@ export function medidasLibro(id) {
 // Para poder abrirlo, la tapa delantera cuelga de una bisagra en el lomo y las hojas están en dos
 // montones (el de la derecha, sin leer, y el de la izquierda, ya pasado). Al abrir, las hojas
 // vuelan de un montón al otro curvándose como papel, hasta dejar a la vista la contratapa.
-// Página con renglones de texto tenue, como un libro de verdad (la última dice FIN).
-function texturaPagina() {
+// Página con renglones de texto tenue, como un libro de verdad. Solo la última página (la que queda
+// a la izquierda con el libro abierto en la contratapa) termina con FIN y lleva número; las hojas que
+// pasan y los cantos son páginas corrientes, llenas de texto.
+function texturaPagina({ ultima = false } = {}) {
   const [c, g] = lienzo(512, 800);
   g.fillStyle = '#f4ecd8'; g.fillRect(0, 0, 512, 800);
   g.fillStyle = 'rgba(40,30,20,0.26)';
-  for (let y = 70; y < 560; y += 18) {
-    const ancho = y > 540 ? 180 : 400 - (Math.random() < 0.12 ? 120 : 0);
+  const finTexto = ultima ? 560 : 730;
+  for (let y = 70; y < finTexto; y += 18) {
+    const ancho = ultima && y > 540 ? 180 : 400 - (Math.random() < 0.12 ? 120 : 0);
     g.fillRect(56, y, ancho, 7);
   }
-  g.font = '400 22px Georgia, serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,20,0.6)';
-  g.fillText('FIN', 256, 640);
-  g.font = '400 18px Georgia, serif'; g.fillText('— 237 —', 256, 750);
+  if (ultima) {
+    g.font = '400 22px Georgia, serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,20,0.6)';
+    g.fillText('FIN', 256, 640);
+    g.font = '400 18px Georgia, serif'; g.fillText('— 237 —', 256, 750);
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 const matPagina = new THREE.MeshStandardMaterial({ map: texturaPagina(), roughness: 0.95, bumpMap: bumpPapel(), bumpScale: RELIEVE_PAPEL });
+const matPaginaFin = new THREE.MeshStandardMaterial({ map: texturaPagina({ ultima: true }), roughness: 0.95, bumpMap: bumpPapel(), bumpScale: RELIEVE_PAPEL });
 const matHoja = new THREE.MeshStandardMaterial({ map: texturaPagina(), roughness: 0.92, side: THREE.DoubleSide, bumpMap: bumpPapel(), bumpScale: RELIEVE_PAPEL });
 const N_HOJAS = 16, SEG = 28;
 
@@ -609,12 +562,15 @@ export function abrirLibro(grupo, k) {
   derecho.scale.x = tR; derecho.position.x = baseDer + tR / 2; derecho.visible = tR > 0.0002;
   izquierdo.scale.x = Math.max(0.00001, tL); izquierdo.position.set(baseIzq + tL / 2, 0, fondo / 2 + VUELO / 2 + largoHoja / 2);
   izquierdo.visible = tL > 0.0002 && kt > 0.6;
+  // La página con FIN aparece solo cuando ya pasó la última hoja.
+  const caraIzq = kh > 0.97 ? matPaginaFin : matPagina;
+  if (izquierdo.material[0] !== caraIzq) { izquierdo.material[0] = caraIzq; izquierdo.material[1] = caraIzq; }
   // Abanico: cada hoja vuela en su ventana de tiempo (desfase escalonado) y apoya un poquito más
   // afuera que la anterior, repartiendo una fracción del grosor del lomo. Al salir, la primera va
   // arriba del montón; al llegar, la última queda arriba. Así no se cruzan ni parpadean (z-fighting).
   const capa = Math.min(0.00025, P / (N_HOJAS * 6));
   hojas.forEach((m, i) => {
-    const a0 = i / N_HOJAS * 0.86, dur = 0.24;          // cada hoja vuela en su ventana
+    const dur = 0.24, a0 = i / (N_HOJAS - 1) * (1 - dur); // cada hoja vuela en su ventana y todas aterrizan antes del final
     const t = clamp01((kh - a0) / dur);
     m.visible = t > 0 && t < 1;
     if (!m.visible) { m.userData.ult = null; return; }
