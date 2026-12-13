@@ -19,6 +19,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Abierto a todo el mundo: portada, login, registro y estilos.
                 .requestMatchers("/", "/login", "/registro", "/css/**", "/error").permitAll()
+                // Producto 4: la documentación de la API (Swagger UI) también es pública.
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 // Solo administración: todo lo que crea, cambia o borra datos.
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 // Zona del socio: sus préstamos y sus favoritos.
