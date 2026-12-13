@@ -33,6 +33,8 @@ services:
       APP_ADMIN_EMAIL: admin@biblioteca.com
       APP_ADMIN_PASSWORD: admin123
       APP_DEMO_PASSWORD: usuario123
+      # Producto 4: clave con la que la app firma los tokens JWT de la API (mínimo 32 caracteres).
+      APP_JWT_SECRET: clave-de-desarrollo-biblioteca-fp065-cambiar-en-produccion
     # La app espera a que la base de datos esté lista antes de arrancar.
     depends_on:
       db:
