@@ -247,6 +247,9 @@
   /* La ayuda sube encima de la barra y se oculta mientras el panel está abierto. */
   .ayuda { bottom: 66px; font-size: 13px; padding: 6px 12px; }
   .control-cine.abierto ~ .ayuda { display: none; }
+  .ayuda { transition: opacity .4s ease; }
+  .ayuda.oculta { opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .ayuda { transition: none; } }
   .esquina { max-width: calc(100% - 28px); }
   .esquina .boton-cine { padding: 6px 11px; font-size: 13px; }
   .aviso-cine { max-width: calc(100% - 40px); top: 64px; }

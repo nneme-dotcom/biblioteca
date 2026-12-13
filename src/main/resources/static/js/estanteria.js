@@ -10,7 +10,7 @@
 //   favorito y cerrar (o Esc). Lo que pasa se anuncia en una región aria-live.
 import * as THREE from 'three';
 import {
-  crearEscenario, crearLibro, montarEstanteria, vestirConPortada, abrirLibro, crearPlaca,
+  crearEscenario, crearLibro, montarEstanteria, vestirConPortada, abrirLibro, crearPlaca, ponerDetalle, redibujar,
   suave, prefiereQuieto, webglDisponible, avisoSin3D, ajustarSombra, lienzoHD, texturaCanvas,
 } from './biblioteca3d.js';
 
@@ -18,6 +18,18 @@ const $ = (s) => document.querySelector(s);
 const contenedor = $('#escena');
 const tip = $('#tooltip');
 const ayuda = $('#ayuda');
+// En pantallas chicas la ayuda tapa el último estante: se muestra unos segundos y se esconde sola
+// (y también al primer toque). En escritorio queda siempre visible, como antes.
+let _ayudaTimer = null;
+function mostrarAyuda(texto) {
+  ayuda.textContent = texto;
+  ayuda.classList.remove('oculta');
+  clearTimeout(_ayudaTimer);
+  if (window.matchMedia('(max-width: 760px)').matches) _ayudaTimer = setTimeout(() => ayuda.classList.add('oculta'), 7000);
+}
+document.addEventListener('pointerdown', () => {
+  if (window.matchMedia('(max-width: 760px)').matches) { clearTimeout(_ayudaTimer); _ayudaTimer = setTimeout(() => ayuda.classList.add('oculta'), 1500); }
+}, { passive: true });
 const csrf = { token: $('meta[name=_csrf]').content, header: $('meta[name=_csrf_header]').content };
 const socio = document.body.dataset.socio || '';
 const quieto = prefiereQuieto;   // se consulta en vivo
@@ -83,15 +95,15 @@ async function iniciar() {
   const { filas, fondoMueble, mueble } = montarEstanteria(ctx, grupos3d, { grupos: porGenero });
   ajustarSombra(foco, mueble);   // la sombra del foco cubre justo el mueble
   $('#cargando').hidden = true;
-  ayuda.textContent = AYUDA_GENERAL;
+  mostrarAyuda(AYUDA_GENERAL);
 
   // Placas de latón centradas en el canto de cada estante.
   const placas = [];
   const vistos = new Set();
   filas.forEach((f) => {
     if (!f.nombre || vistos.has(f.nombre)) return; vistos.add(f.nombre);
-    const placa = crearPlaca(f.nombre, 0.24, 0.036);
-    placa.position.set(0, f.yBase - 0.013, fondoMueble / 2 + 0.004);
+    const placa = crearPlaca(f.nombre, 0.26, 0.042);   // un poco más grande: se lee desde la vista general
+    placa.position.set(0, f.yBase - 0.016, fondoMueble / 2 + 0.004);
     placa.userData.fila = f;
     escena.add(placa); placas.push(placa);
   });
@@ -251,7 +263,11 @@ async function iniciar() {
   // --- Animaciones por cuadro (todas dependen del tiempo, no de los FPS) -------------------
   const tareas = [];
   const animar = (dur, paso) => new Promise((ok) => tareas.push({ t0: performance.now(), dur: quieto() ? 1 : dur, paso, ok }));
+  // Devuelve true mientras algo se mueve: así la escena sabe si tiene que volver a dibujarse.
+  // damp() se acerca al objetivo sin llegar nunca: cuando ya está a menos de un pelo, se fija.
+  const acercar = (v, meta, l, dt, eps) => (Math.abs(v - meta) < eps ? meta : damp(v, meta, l, dt));
   alCuadro.push((dt) => {
+    let mueve = !!viaje || tareas.length > 0;
     if (viaje) {
       const k = suave(Math.min(1, (performance.now() - viaje.t0) / viaje.dur));
       cam.position.lerpVectors(viaje.dePos, viaje.aPos, k);
@@ -267,12 +283,18 @@ async function iniciar() {
     grupos3d.forEach((g) => {
       const u = g.userData;
       const meta = u.enMano || FILTROS[filtro].ok(u.libro) ? 1 : 0;
-      u.filtroK = ya ? meta : damp(u.filtroK, meta, 6, dt);
-      tono(g);
+      if (u.filtroK !== meta) {
+        u.filtroK = ya ? meta : acercar(u.filtroK, meta, 6, dt, 1e-3);
+        tono(g); mueve = true;
+      }
       if (u.enMano) return;
       const objetivo = u.casa.pos.z + (g === encima ? 0.04 : 0) - (u.libro.disponible ? 0 : 0.028) - (1 - u.filtroK) * 0.045;
-      g.position.z = ya ? objetivo : damp(g.position.z, objetivo, 10, dt);
+      if (g.position.z !== objetivo) {
+        g.position.z = ya ? objetivo : acercar(g.position.z, objetivo, 10, dt, 2e-5);
+        mueve = true;
+      }
     });
+    return mueve;
   });
 
   // --- Abrir y cerrar un libro --------------------------------------------------
@@ -283,6 +305,7 @@ async function iniciar() {
     ocupado = true; tip.hidden = true; controles.enabled = false;
     g.userData.enMano = true; abierto = g; zonaResaltada = null;
     sel.value = String(g.userData.libro.id);
+    ponerDetalle(g, true);   // en la mano, el libro de verdad: tapas y hojas que pasan
     dibujarContratapa(g, { sello: selloDe(g) });
     vueltaCamara = { pos: cam.position.clone(), mira: controles.target.clone() };
     const { fondo, grosor } = g.userData;
@@ -291,9 +314,15 @@ async function iniciar() {
     const lector = new THREE.Vector3(fondo / 2, y, 0.46);
     const qLector = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0));
     const centro = new THREE.Vector3(0, y, 0.46 + grosor);
-    // El libro abierto mide dos tapas de ancho: la cámara se aleja lo justo para verlo entero.
-    const dist = Math.max(0.32, (g.userData.alto * 1.08) / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))));
-    volarA(new THREE.Vector3(0, y + 0.01, centro.z + dist), centro, 1300);
+    // La cámara se aleja lo justo para que entre lo importante, a lo alto y a lo ancho:
+    //  - pantalla apaisada: el libro abierto entero (dos tapas de ancho);
+    //  - pantalla vertical (móvil): solo la contratapa con la ficha, centrada, que es donde se toca.
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), tanH = tanV * cam.aspect;
+    const vertical = cam.aspect < 0.9;
+    const ancho = vertical ? fondo * 1.12 : fondo * 2.15;
+    const cx = vertical ? fondo / 2 : 0;
+    const dist = Math.max(0.32, (g.userData.alto * 1.08) / (2 * tanV), ancho / (2 * tanH));
+    volarA(new THREE.Vector3(cx, y + 0.01, centro.z + dist), new THREE.Vector3(cx, centro.y, centro.z), 1300);
     lectura.position.set(0.15, y + 0.25, centro.z + 0.35);
     const l = g.userData.libro;
     anunciar(`Abriendo «${l.titulo}», de ${l.autores.join(', ')}.`);
@@ -310,7 +339,7 @@ async function iniciar() {
       lectura.intensity = 0.25 * e;
     });
     await animar(1600, (k) => abrirLibro(g, k));   // tapa + hojas: la mitad que antes (3200 ms)
-    ayuda.textContent = AYUDA_LIBRO;
+    mostrarAyuda(AYUDA_LIBRO);
     ocupado = false;
     actualizarBarra();
     anunciar(`«${l.titulo}» abierto en la ficha de préstamo. ${estadoTexto(l)}` +
@@ -320,7 +349,7 @@ async function iniciar() {
   async function cerrar() {
     const g = abierto; if (!g) return;
     ocupado = true; zonaResaltada = null;
-    ayuda.textContent = AYUDA_GENERAL;
+    mostrarAyuda(AYUDA_GENERAL);
     await animar(1600, (k) => abrirLibro(g, 1 - k));
     volarA(vueltaCamara.pos, vueltaCamara.mira, 1100);
     const p0 = g.position.clone(), q0 = g.quaternion.clone();
@@ -335,6 +364,7 @@ async function iniciar() {
     });
     g.userData.enMano = false; abierto = null; ocupado = false; controles.enabled = true;
     liberarContratapa(g);   // ya no se ve: se suelta la textura grande de la ficha
+    ponerDetalle(g, false); // de vuelta en el estante, la versión simple
     estadoEnEstante(g);
     // si el foco del teclado estaba en un botón que ahora se oculta, vuelve a la lista de libros
     const barra = $('#controles');
@@ -421,7 +451,8 @@ function pintarInsignia(g) {
   if (m.material.map) m.material.map.dispose();
   m.material.map = texturaCanvas(c); m.material.needsUpdate = true;
   g.userData.opacidadInsignia = fav ? 1 : 0.55;
-  m.material.opacity = g.userData.opacidadInsignia;
+  m.material.opacity = g.userData.opacidadInsignia * (0.25 + 0.75 * (g.userData.filtroK ?? 1));
+  redibujar();
   // la cara con el dibujo es la tapa del cilindro que mira al frente
   m.rotation.y = 0;
 }
@@ -437,6 +468,7 @@ function estrella(x, cx, cy, R, r) {
 
 // Los prestados quedan un poco hundidos (ver animación) y con el lomo apagado.
 function estadoEnEstante(g) {
+  redibujar();   // cambia la insignia o la cinta: hace falta un cuadro nuevo
   const l = g.userData.libro;
   g.userData.tonos.lomo.set(l.disponible ? 0xffffff : 0x8a8580);
   g.userData.mats.lomoMat.color.copy(g.userData.tonos.lomo);

@@ -220,12 +220,15 @@ async function iniciar() {
   // Fase 3 (0.75 → 1): se endereza mostrando la portada; si está elegido, gira sobre sí mismo.
   const q = new THREE.Quaternion(), qGiro = new THREE.Quaternion(), qEnd = new THREE.Quaternion();
   const eEnd = new THREE.Euler(), eY = new THREE.Vector3(0, 1, 0);
+  // Devuelve true mientras algún libro se mueve (para que la escena sepa si redibujar).
   alCuadro.push((dt, t) => {
     const ya = quieto();
+    let mueve = false;
     libros3d.forEach((g) => {
       const u = g.userData, b = u.base;
       const objetivo = g === elegido ? 1 : g === encima ? 0.55 : 0;
-      u.flota = ya ? objetivo : damp(u.flota, objetivo, 6, dt);
+      const antes = u.flota, giroAntes = u.giro;
+      u.flota = ya || Math.abs(u.flota - objetivo) < 1e-3 ? objetivo : damp(u.flota, objetivo, 6, dt);
       const f = u.flota;
       const sal = suaveS(clamp01(f / 0.4));
       const sube = suaveS(clamp01((f - 0.4) / 0.35));
@@ -237,13 +240,16 @@ async function iniciar() {
       if (g === elegido && !ya && endereza > 0.98) u.giro += dt * 1.1;
       else {
         u.giro = Math.atan2(Math.sin(u.giro), Math.cos(u.giro));   // vuelve por el camino corto
-        u.giro = ya ? 0 : damp(u.giro, 0, 4, dt);
+        u.giro = ya || Math.abs(u.giro) < 1e-3 ? 0 : damp(u.giro, 0, 4, dt);
       }
+      // se mueve si cambió algo o si está levitando (el vaivén no para mientras flota)
+      if (u.flota !== antes || u.giro !== giroAntes || vaiven !== 0) mueve = true;
       q.setFromEuler(b.rot);
       qEnd.setFromEuler(eEnd.set(-0.5 * endereza, 0, 0));
       qGiro.setFromAxisAngle(eY, u.giro);
       g.quaternion.copy(qGiro).multiply(qEnd).multiply(q);
     });
     if (elegido) fichaObj.position.copy(elegido.position).add(new THREE.Vector3(0.2, 0.05, 0));
+    return mueve;
   });
 }

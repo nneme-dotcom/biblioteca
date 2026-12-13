@@ -20,6 +20,15 @@ export const prefiereQuieto = () => !!(_mqQuieto && _mqQuieto.matches);
 // ---------------------------------------------------------------------------
 export const densidad = () => Math.min(window.devicePixelRatio || 1, 2);
 
+// Dibujo a demanda: la escena solo se vuelve a dibujar cuando algo cambia (cámara, animación,
+// una textura nueva...). Quieta, la placa de vídeo descansa. Cualquier cambio que no pase por una
+// animación llama a redibujar(); crearEscenario conecta este gancho con su bucle.
+let _redibujar = () => {};
+let _redibujarSombras = () => {};
+export const redibujar = () => _redibujar();
+// En pantallas chicas (móviles) se dibuja con menos píxeles: se nota poco y rinde mucho más.
+const esPantallaChica = () => window.matchMedia && window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+
 export function lienzoHD(w, h, { maxLado = 2048 } = {}) {
   const f = Math.min(densidad(), maxLado / Math.max(w, h));
   const c = document.createElement('canvas');
@@ -38,6 +47,7 @@ export function texturaCanvas(c, previa = null, { color = true } = {}) {
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
+  _redibujar();
   return t;
 }
 
@@ -280,12 +290,14 @@ const AMBIENTE_BASE = { fondo: 0x141712, nieblaDe: 2.6, nieblaA: 6, entorno: 0.5
 export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0, 0.46, 0], limites = {}, ambiente = {} } = {}) {
   const amb = { ...AMBIENTE_BASE, ...ambiente };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, esPantallaChica() ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Las sombras se recalculan solo cuando algo se mueve (no cuando gira la cámara).
+  renderer.shadowMap.autoUpdate = false;
   contenedor.appendChild(renderer.domElement);
 
   // Etiquetas HTML encima del 3D (texto nítido y legible, no dibujado en la escena).
@@ -322,7 +334,7 @@ export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0
   foco.position.set(0.55, 2.1, 1.6);
   foco.target.position.set(0, 0.45, 0);
   foco.castShadow = true;
-  foco.shadow.mapSize.set(2048, 2048);
+  foco.shadow.mapSize.setScalar(esPantallaChica() ? 1024 : 2048);
   // Valores de partida; ajustarSombra() los recalibra cuando ya está montado el mueble o el escritorio.
   foco.shadow.bias = -0.00015; foco.shadow.normalBias = 0.012;
   escena.add(foco, foco.target);
@@ -339,23 +351,37 @@ export function crearEscenario(contenedor, { camara = [0, 0.62, 1.55], mira = [0
   const pared = new THREE.Mesh(new THREE.PlaneGeometry(12, 5), new THREE.MeshStandardMaterial({ map: texturaYeso(renderer), roughness: 0.95 }));
   pared.position.set(0, 2.5, -0.42); pared.receiveShadow = true; escena.add(pared);
 
+  // Cuadros pendientes de dibujar y si hay que rehacer el mapa de sombras.
+  let pendientes = 2, sombras = true;
+  _redibujar = () => { pendientes = Math.max(pendientes, 2); };
+  _redibujarSombras = () => { sombras = true; _redibujar(); };
+  controles.addEventListener('change', _redibujar);
+
   function ajustar() {
     const w = contenedor.clientWidth, h = contenedor.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false); etiquetas.setSize(w, h);
     cam.aspect = w / h; cam.updateProjectionMatrix();
+    _redibujar();
   }
   const observador = new ResizeObserver(ajustar);
   observador.observe(contenedor); ajustar();
 
   const alCuadro = [];
   const reloj = new THREE.Clock();
+  // Cada función de alCuadro devuelve true mientras algo se esté moviendo. Si nada se mueve y la
+  // cámara está quieta, no se dibuja: la escena queda como estaba, sin gastar placa ni batería.
   renderer.setAnimationLoop(() => {
     const dt = Math.min(reloj.getDelta(), 0.05);   // tope: si la pestaña se congela, nada pega un salto
-    controles.update();
-    alCuadro.forEach((f) => f(dt, reloj.elapsedTime));
+    if (controles.update()) pendientes = Math.max(pendientes, 1);
+    let seMueve = false;
+    for (const f of alCuadro) if (f(dt, reloj.elapsedTime)) seMueve = true;
+    if (seMueve) { sombras = true; pendientes = Math.max(pendientes, 1); }
+    if (pendientes === 0) return;
+    if (sombras) { renderer.shadowMap.needsUpdate = true; sombras = false; }
     renderer.render(escena, cam);
     etiquetas.render(escena, cam);
+    pendientes--;
   });
 
   const ctx = { THREE, renderer, escena, cam, controles, foco, alCuadro, envRT, etiquetas, observador };
@@ -412,6 +438,7 @@ export function ajustarSombra(luz, objeto, { margen = 1.08, bias = -0.00012, nor
   sc.updateProjectionMatrix();
   luz.shadow.bias = bias; luz.shadow.normalBias = normalBias;
   luz.shadow.needsUpdate = true;
+  _redibujarSombras();
 }
 
 // ---------------------------------------------------------------------------
@@ -456,6 +483,21 @@ const matPaginaFin = new THREE.MeshStandardMaterial({ map: texturaPagina({ ultim
 const matHoja = new THREE.MeshStandardMaterial({ map: texturaPagina(), roughness: 0.92, side: THREE.DoubleSide, bumpMap: bumpPapel(), bumpScale: RELIEVE_PAPEL });
 const N_HOJAS = 16, SEG = 28;
 
+// Junta las caras seguidas de una caja que usan el mismo material: three hace una llamada de
+// dibujo por grupo de caras, así que una caja con 4 caras de tela cuesta 3 en vez de 6.
+function unirCaras(geo, mats) {
+  const grupos = [];
+  for (const g of geo.groups) {
+    const ult = grupos[grupos.length - 1];
+    if (ult && mats[ult.materialIndex] === mats[g.materialIndex] && ult.start + ult.count === g.start) ult.count += g.count;
+    else grupos.push({ ...g });
+  }
+  geo.clearGroups();
+  grupos.forEach((g) => geo.addGroup(g.start, g.count, g.materialIndex));
+  return geo;
+}
+const cajaCon = (w, h, d, mats) => new THREE.Mesh(unirCaras(new THREE.BoxGeometry(w, h, d), mats), mats);
+
 export function crearLibro(libro) {
   const { grosor, alto, fondo } = medidasLibro(libro.id);
   const grupo = new THREE.Group();
@@ -469,51 +511,72 @@ export function crearLibro(libro) {
   const largoHoja = fondo - VUELO, altoHoja = alto - VUELO * 2;
 
   // Montón derecho (hojas sin pasar): apoyado sobre la contratapa.
-  const geoMonton = new THREE.BoxGeometry(1, altoHoja, largoHoja);
-  const derecho = new THREE.Mesh(geoMonton, [matPagina, matPagina, matPapelH, matPapelH, tela, matPapelV]);
+  const derecho = cajaCon(1, altoHoja, largoHoja, [matPagina, matPagina, matPapelH, matPapelH, tela, matPapelV]);
   derecho.position.z = -VUELO / 2;
   // Montón izquierdo (hojas ya pasadas): crece encima de la tapa abierta.
-  const izquierdo = new THREE.Mesh(geoMonton, [matPagina, matPagina, matPapelH, matPapelH, matPapelV, tela]);
+  const izquierdo = cajaCon(1, altoHoja, largoHoja, [matPagina, matPagina, matPapelH, matPapelH, matPapelV, tela]);
   izquierdo.visible = false;
 
   // Tapa delantera (portada en su cara +x, guarda en la -x) con su bisagra.
-  const geoTapa = new THREE.BoxGeometry(TAPA, alto, fondo);
-  const delantera = new THREE.Mesh(geoTapa, [tapaFrente, guardaTapa, tela, tela, tela, tela]);
+  const delantera = cajaCon(TAPA, alto, fondo, [tapaFrente, guardaTapa, tela, tela, tela, tela]);
   const bisagraTapa = new THREE.Group();
   bisagraTapa.position.set(grosor / 2, 0, fondo / 2);
   delantera.position.set(-TAPA / 2, 0, -fondo / 2);
   bisagraTapa.add(delantera);
 
   // Contratapa: en su cara interior (+x) va pegado el bolsillo con la ficha de préstamo.
-  const trasera = new THREE.Mesh(geoTapa, [guarda, tela, tela, tela, tela, tela]);
+  const trasera = cajaCon(TAPA, alto, fondo, [guarda, tela, tela, tela, tela, tela]);
   trasera.position.x = -grosor / 2 + TAPA / 2;
 
-  // Hojas que vuelan: mallas flexibles que se curvan mientras pasan.
-  // Las normales se calculan a mano en curvarHoja; la esfera envolvente queda fija y generosa.
+  // Hojas que vuelan: se crean recién la primera vez que se abre el libro (ver ponerDetalle).
   const hojas = [];
-  for (let i = 0; i < N_HOJAS; i++) {
-    const geo = new THREE.PlaneGeometry(1, 1, SEG, 1);
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(alto, fondo) * 1.5);
-    const m = new THREE.Mesh(geo, matHoja);
-    m.visible = false; m.castShadow = true; m.frustumCulled = false;
-    hojas.push(m);
-  }
 
   // Lomo con la etiqueta del título.
   const lomoMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, bumpMap: bumpTela(), bumpScale: 0.4, sheen: 0.3 });
-  const lomo = new THREE.Mesh(new THREE.BoxGeometry(grosor, alto, TAPA * 1.2), [tela, tela, tela, tela, lomoMat, tela]);
+  const lomo = cajaCon(grosor, alto, TAPA * 1.2, [tela, tela, tela, tela, lomoMat, tela]);
   lomo.position.z = fondo / 2 - TAPA * 0.6;
 
-  [derecho, izquierdo, delantera, trasera, lomo].forEach((m) => { m.castShadow = true; m.receiveShadow = true; });
-  grupo.add(derecho, izquierdo, bisagraTapa, trasera, lomo, ...hojas);
+  // Dos versiones del mismo libro, con los mismos materiales:
+  //  - "detalle": tapas, montones de hojas y hojas que pasan. Solo se ve mientras está en la mano.
+  //  - "simple": una sola caja (portada, tela, cantos de papel y lomo). Es la que se ve en el estante:
+  //    5 llamadas de dibujo en lugar de 24, y con 55 libros eso es lo que más pesa en la escena.
+  const detalle = new THREE.Group();
+  detalle.add(derecho, izquierdo, bisagraTapa, trasera, lomo);
+  detalle.visible = false;
+  const simple = cajaCon(grosor, alto, fondo, [tapaFrente, tela, matPapelH, matPapelH, lomoMat, matPapelV]);
+  [derecho, izquierdo, delantera, trasera, lomo, simple].forEach((m) => { m.castShadow = true; m.receiveShadow = true; });
+  grupo.add(detalle, simple);
   grupo.userData.mats = { tela, tapaFrente, lomoMat, guarda };
   // Colores "de verdad" de cada material: las vistas los atenúan multiplicando (filtro, prestados).
   grupo.userData.tonos = { tela: tela.color.clone(), tapa: tapaFrente.color.clone(), lomo: new THREE.Color(0xffffff) };
   grupo.userData.piezas = [derecho, izquierdo, delantera, trasera, lomo];
-  grupo.userData.partes = { bisagraTapa, trasera, derecho, izquierdo, hojas, P, largoHoja, altoHoja };
+  // Las piezas del detalle siguen sirviendo para apuntar con el ratón aunque estén ocultas
+  // (el rayo no mira la visibilidad) y ocupan el mismo lugar que la caja simple.
+  grupo.userData.partes = { bisagraTapa, trasera, derecho, izquierdo, hojas, P, largoHoja, altoHoja, detalle, simple };
   abrirLibro(grupo, 0);
   pintarLomo(grupo, '#5b4a3a', '#efe6d2');
   return grupo;
+}
+
+// Muestra el libro con todo su detalle (para abrirlo) o la caja simple (en el estante).
+export function ponerDetalle(grupo, conDetalle) {
+  const p = grupo.userData.partes;
+  if (conDetalle && p.hojas.length === 0) {
+    const { alto, fondo } = grupo.userData;
+    for (let i = 0; i < N_HOJAS; i++) {
+      // Las normales se calculan a mano en curvarHoja; la esfera envolvente queda fija y generosa.
+      const geo = new THREE.PlaneGeometry(1, 1, SEG, 1);
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(alto, fondo) * 1.5);
+      const m = new THREE.Mesh(geo, matHoja);
+      m.visible = false; m.castShadow = true; m.frustumCulled = false;
+      p.hojas.push(m);
+    }
+    p.detalle.add(...p.hojas);
+    abrirLibro(grupo, grupo.userData.apertura || 0);
+  }
+  p.detalle.visible = conDetalle;
+  p.simple.visible = !conDetalle;
+  _redibujarSombras();
 }
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
@@ -651,6 +714,7 @@ export async function vestirConPortada(grupo, renderer) {
   try {
     const tex = await texturasPortada.get(url);
     const m = grupo.userData.mats.tapaFrente; m.map = tex; m.color.set(0xffffff); m.needsUpdate = true;
+    _redibujar();
     if (grupo.userData.tonos) grupo.userData.tonos.tapa.set(0xffffff);
     pintarLomo(grupo, colorDePortada(tex.image));
     grupo.userData.portadaId = id;
@@ -839,6 +903,8 @@ export function crearPlaca(nombre, ancho = 0.17, alto = 0.03) {
   const [c, g] = lienzoHD(W, H);      // color
   const [cb, gb] = lienzoHD(W, H);    // relieve (blanco = alto, negro = hundido)
   const [cr, gr] = lienzoHD(W, H);    // rugosidad: el cepillado estira el reflejo a lo largo
+  const [cm, gm] = lienzoHD(W, H);    // metal: blanco = latón, negro = esmalte del grabado (no refleja)
+  gm.fillStyle = '#fff'; gm.fillRect(0, 0, W, H);
   // Latón cepillado: degradado cálido y miles de rayitas horizontales de largo variable.
   const grad = g.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, '#f1d58f'); grad.addColorStop(0.45, '#c9a14e'); grad.addColorStop(1, '#9c7531');
@@ -852,8 +918,11 @@ export function crearPlaca(nombre, ancho = 0.17, alto = 0.03) {
   const grabar = (dibujar) => {
     g.save(); g.translate(-2, -2); g.strokeStyle = g.fillStyle = 'rgba(70,45,10,0.95)'; dibujar(g); g.restore();
     g.save(); g.translate(2, 2); g.strokeStyle = g.fillStyle = 'rgba(255,245,210,0.55)'; dibujar(g); g.restore();
-    g.save(); g.strokeStyle = g.fillStyle = '#5a3d10'; dibujar(g); g.restore();
+    // Grabado relleno de esmalte casi negro, como las placas de verdad: así se lee aunque el latón
+    // brille (antes era marrón sobre dorado y con la sala en penumbra casi no se distinguía).
+    g.save(); g.strokeStyle = g.fillStyle = '#1e1306'; dibujar(g); g.restore();
     gb.save(); gb.strokeStyle = gb.fillStyle = '#000'; dibujar(gb); gb.restore();
+    gm.save(); gm.strokeStyle = gm.fillStyle = '#000'; dibujar(gm); gm.restore();
     // dentro del grabado el metal queda mate (más rugoso)
     gr.save(); gr.strokeStyle = gr.fillStyle = '#ffffff'; dibujar(gr); gr.restore();
   };
@@ -861,7 +930,7 @@ export function crearPlaca(nombre, ancho = 0.17, alto = 0.03) {
   // Texto en versalitas, con espaciado de imprenta.
   const texto = nombre.toUpperCase().split('').join(String.fromCharCode(8202));
   grabar((x) => {
-    x.font = `700 ${Math.round(H * 0.5)}px Georgia, 'Times New Roman', serif`;
+    x.font = `700 ${Math.round(H * 0.58)}px Georgia, 'Times New Roman', serif`;
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText(texto, W / 2, H / 2 + H * 0.03);
   });
@@ -877,8 +946,9 @@ export function crearPlaca(nombre, ancho = 0.17, alto = 0.03) {
   const mapa = texturaCanvas(c);
   const relieve = texturaCanvas(cb, null, { color: false });
   const rugosidad = texturaCanvas(cr, null, { color: false });
+  const metal = texturaCanvas(cm, null, { color: false });
   const mat = new THREE.MeshStandardMaterial({
-    map: mapa, bumpMap: relieve, bumpScale: 1.2, roughnessMap: rugosidad, metalness: 0.85, roughness: 0.32,
+    map: mapa, bumpMap: relieve, bumpScale: 1.2, roughnessMap: rugosidad, metalnessMap: metal, metalness: 0.85, roughness: 0.32,
   });
   const placa = new THREE.Mesh(new RoundedBoxGeometry(ancho, alto, 0.0035, 3, 0.0012), mat);
   placa.castShadow = true;
